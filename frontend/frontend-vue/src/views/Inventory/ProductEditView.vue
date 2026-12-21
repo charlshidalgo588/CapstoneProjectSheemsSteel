@@ -120,7 +120,8 @@
                       v-model="form.Barcode"
                       type="text"
                       class="form-input barcode-input"
-                      placeholder="Scan or type manually"
+                      placeholder="Scan, type, or generate"
+                      @input="autoBarcode = false"
                     />
                     <button
                       type="button"
@@ -138,6 +139,41 @@
                   <p v-else-if="barcodeDuplicate" class="form-hint form-hint--error">
                     <i class="fa-solid fa-triangle-exclamation"></i> This barcode is already in use by another product.
                   </p>
+
+                  <!-- No barcode on the item? Create one from the SKU. -->
+                  <div v-if="!form.Barcode" class="barcode-gen-row">
+                    <button type="button" class="gen-btn" :disabled="!form.SKU" @click="generateBarcodeFromSku">
+                      <i class="fa-solid fa-wand-magic-sparkles"></i>
+                      Generate from SKU
+                    </button>
+                    <span class="form-hint">
+                      {{ form.SKU
+                        ? 'No barcode on the item? Use its SKU as a printable barcode / QR.'
+                        : 'No SKU yet. Save the product first, then you can generate a barcode from its SKU.' }}
+                    </span>
+                  </div>
+
+                  <!-- Printable label preview (Code 128 barcode or QR) -->
+                  <div v-if="form.Barcode && labelImg" class="label-preview">
+                    <div class="label-preview-head">
+                      <div class="label-seg" role="tablist" aria-label="Label type">
+                        <button type="button" role="tab" class="label-seg-btn" :class="{ 'label-seg-btn--active': labelFormat === 'barcode' }" :aria-selected="labelFormat === 'barcode'" @click="labelFormat = 'barcode'">
+                          <i class="fa-solid fa-barcode"></i> Barcode
+                        </button>
+                        <button type="button" role="tab" class="label-seg-btn" :class="{ 'label-seg-btn--active': labelFormat === 'qr' }" :aria-selected="labelFormat === 'qr'" @click="labelFormat = 'qr'">
+                          <i class="fa-solid fa-qrcode"></i> QR
+                        </button>
+                      </div>
+                      <span v-if="autoBarcode" class="label-badge"><i class="fa-solid fa-wand-magic-sparkles"></i> From SKU</span>
+                    </div>
+                    <div class="label-img-wrap">
+                      <img :src="labelImg" :class="labelFormat === 'qr' ? 'label-img label-img--qr' : 'label-img'" :alt="`${labelFormat === 'qr' ? 'QR code' : 'Barcode'} for ${form.Barcode}`" />
+                    </div>
+                    <div class="label-actions">
+                      <button type="button" class="mini-btn" @click="printLabel"><i class="fa-solid fa-print"></i> Print label</button>
+                      <button type="button" class="mini-btn" @click="downloadLabel"><i class="fa-solid fa-download"></i> Download PNG</button>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="form-field">
@@ -613,6 +649,31 @@
       </div>
     </transition>
     </Teleport>
+
+    <!-- ══ UNSAVED CHANGES CONFIRMATION ══
+         Same look as the POS.vue "Clear this sale?" modal and ProductCreate.vue.
+         Teleported to <body>, so its styles use --c-* tokens with inline fallbacks. -->
+    <Teleport to="body">
+    <transition name="modal-fade">
+      <div v-if="showLeaveModal" class="modal-backdrop" @click.self="stayOnPage" @keydown.esc="stayOnPage">
+        <div class="modal modal--confirm" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-desc">
+          <div class="confirm-body">
+            <div class="confirm-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <h3 id="leave-title" class="confirm-title">Unsaved changes</h3>
+            <p id="leave-desc" class="confirm-text">
+              You have unsaved changes. Are you sure you want to leave?
+            </p>
+          </div>
+          <div class="modal-footer confirm-footer">
+            <button ref="stayBtn" type="button" class="modal-cancel" @click="stayOnPage">Stay</button>
+            <button type="button" class="modal-confirm modal-confirm--danger" @click="confirmLeave">
+              <i class="fa-solid fa-right-from-bracket"></i> Leave
+            </button>
+          </div>
+        </div>
+      </div>
+    </transition>
+    </Teleport>
   </Layout>
 </template>
 
@@ -623,6 +684,9 @@ import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 // Camera barcode scanning — same library/pipeline already used in POS.vue.
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
+// Label generation (run: npm i jsbarcode qrcode) — same as ProductCreate.vue
+import JsBarcode from 'jsbarcode'
+import QRCode from 'qrcode'
 
 const route     = useRoute()
 const router    = useRouter()
@@ -856,6 +920,92 @@ function discardNewImage() {
   if (fileInput.value) fileInput.value.value = ''
 }
 
+/* ────────────────────────────────────────────────────────────
+   BARCODE FROM SKU — same behaviour as ProductCreate.vue.
+   For products that have no barcode on them: one click copies the
+   SKU into the Barcode field, and a printable label is rendered
+   (Code 128 barcode or QR — both scan back as the exact same text).
+   On the EDIT page the SKU is locked, so there is nothing to keep
+   in sync: the button is only enabled when the product already has
+   a SKU. `autoBarcode` is true while the barcode equals the SKU
+   (also when loaded that way), and turns off when you type in the
+   field or scan a real barcode.
+──────────────────────────────────────────────────────────── */
+const autoBarcode       = ref(false)
+const labelFormat       = ref('barcode') // 'barcode' | 'qr'
+const labelImg          = ref('')        // data URL of the rendered label
+let labelRequestId = 0
+
+function generateBarcodeFromSku() {
+  if (!form.value.SKU) {
+    flashError('This product has no SKU yet. Save it first, then generate a barcode from the SKU.')
+    return
+  }
+  autoBarcode.value = true
+  form.value.Barcode = form.value.SKU
+}
+
+async function buildLabelDataUrl(code, format) {
+  if (format === 'qr') {
+    return QRCode.toDataURL(code, { margin: 2, width: 320, errorCorrectionLevel: 'M' })
+  }
+  const canvas = document.createElement('canvas')
+  JsBarcode(canvas, code, {
+    format: 'CODE128', displayValue: true, fontSize: 16,
+    height: 70, width: 2, margin: 14,
+    background: '#ffffff', lineColor: '#000000',
+  })
+  return canvas.toDataURL('image/png')
+}
+
+async function renderLabel() {
+  const code = String(form.value.Barcode || '').trim()
+  const id = ++labelRequestId
+  if (!code) { labelImg.value = ''; return }
+  try {
+    const url = await buildLabelDataUrl(code, labelFormat.value)
+    if (id === labelRequestId) labelImg.value = url
+  } catch (e) {
+    // e.g. characters Code 128 can't encode — just hide the preview
+    console.error('renderLabel error:', e)
+    if (id === labelRequestId) labelImg.value = ''
+  }
+}
+
+const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+function printLabel() {
+  if (!labelImg.value) return
+  const w = window.open('', '_blank', 'width=420,height=520')
+  if (!w) { flashError('Pop-up blocked. Allow pop-ups for this site to print the label.'); return }
+  const name = escapeHtml(form.value.ProductName)
+  const code = escapeHtml(form.value.Barcode)
+  w.document.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>Label ${code}</title>` +
+    `<style>body{margin:0;font-family:Arial,sans-serif;display:flex;justify-content:center;padding:24px}` +
+    `.label{text-align:center;border:1px dashed #999;padding:14px 18px}` +
+    `.name{font-size:14px;font-weight:700;margin-bottom:6px;max-width:300px}` +
+    `img{max-width:300px;display:block;margin:0 auto}` +
+    `@media print{.label{border:none}}</style></head><body>` +
+    `<div class="label"><div class="name">${name}</div><img src="${labelImg.value}" alt="${code}" /></div>` +
+    `<script>window.onload=function(){window.focus();window.print();}<\/script></body></html>`
+  )
+  w.document.close()
+}
+
+function downloadLabel() {
+  if (!labelImg.value) return
+  const safe = String(form.value.Barcode).replace(/[^\w.-]+/g, '_')
+  const a = document.createElement('a')
+  a.href = labelImg.value
+  a.download = `${safe}-${labelFormat.value}.png`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+watch([() => form.value.Barcode, labelFormat], renderLabel)
+
 /* ── UNSAVED-CHANGES TRACKING ── */
 const snapshot = () => JSON.stringify({
   form: form.value,
@@ -870,11 +1020,42 @@ const snapshot = () => JSON.stringify({
 const baseline = ref('')
 const dirty = computed(() => baseline.value !== '' && snapshot() !== baseline.value)
 
+const hasSaved = ref(false)
+
+/* ────────────────────────────────────────────────────────────
+   UNSAVED-CHANGES MODAL (same as ProductCreate.vue)
+   Replaces window.confirm. onBeforeRouteLeave can return a Promise,
+   so the router waits until the person picks "Stay" (false) or
+   "Leave" (true).
+──────────────────────────────────────────────────────────── */
+const showLeaveModal = ref(false)
+const stayBtn        = ref(null)
+let leaveResolver    = null
+
+function askLeaveConfirmation() {
+  leaveResolver?.(false) // settle any stale prompt
+  return new Promise(resolve => {
+    leaveResolver = resolve
+    showLeaveModal.value = true
+    nextTick(() => stayBtn.value?.focus()) // safe default: Enter stays on the page
+  })
+}
+function resolveLeave(answer) {
+  showLeaveModal.value = false
+  const resolve = leaveResolver
+  leaveResolver = null
+  resolve?.(answer)
+}
+const stayOnPage   = () => resolveLeave(false)
+const confirmLeave = () => resolveLeave(true)
+
 onBeforeRouteLeave(() => {
-  if (dirty.value && !window.confirm('You have unsaved changes. Leave without saving?')) return false
+  if (hasSaved.value) return true
+  if (dirty.value) return askLeaveConfirmation()
+  return true
 })
 function onBeforeUnload(e) {
-  if (dirty.value) { e.preventDefault(); e.returnValue = '' }
+  if (dirty.value && !hasSaved.value) { e.preventDefault(); e.returnValue = '' }
 }
 
 /* Pressing Enter inside a text box must not submit the whole form
@@ -888,7 +1069,7 @@ function blockEnterSubmit(e) {
 function onKeydown(e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    if (showBarcodeScanner.value) return
+    if (showBarcodeScanner.value || showLeaveModal.value) return
     if (!loading.value && !pageLoading.value) formEl.value?.requestSubmit()
   }
 }
@@ -918,6 +1099,9 @@ async function loadData() {
       Brand: p.data.Brand ?? '', Description: p.data.Description ?? '',
       Material: p.data.Material ?? '', ProfileType: p.data.ProfileType ?? '', Color: p.data.Color ?? '',
     })
+
+    // If the saved barcode is the SKU itself, show the "From SKU" badge.
+    autoBarcode.value = !!form.value.SKU && String(form.value.Barcode).trim() === form.value.SKU
 
     // Load existing sizes. Products created before sizes existed arrive
     // with a single "Standard" size (created by the migration backfill).
@@ -1202,6 +1386,7 @@ function handleScannedCode(rawCode) {
   const code = rawCode.trim()
   if (!code) return
 
+  autoBarcode.value = false // a scanned code is a real barcode, not the SKU copy
   form.value.Barcode = code
   checkBarcodeDuplicate(code)
   showFeedback('success', `Captured: ${code}`, 1500)
@@ -1307,6 +1492,7 @@ async function updateProduct() {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
     baseline.value = snapshot()   // saved → nothing is "unsaved" any more
+    hasSaved.value = true
     success.value = 'Product updated successfully!'
     setTimeout(() => router.push('/products'), 800)
   } catch (err) {
@@ -1358,29 +1544,33 @@ onBeforeUnmount(() => {
   --p-ring:           var(--c-accent-ring);
   --radius: 16px;
 
-  /* ── SPACE TUNING (same values as the Product List) ──
-     The app shell (Layout.vue) adds roughly 64px of its own padding around every page.
-     --bleed-* reclaims part of it on desktop, on the top AND on both sides.
-     The page was pulled up: --bleed-y is larger and the page's own top padding is smaller.
-     Lower a value (or set it to 0px) if content ever touches the sidebar or top bar. */
+  /* ── SPACE TUNING (identical on the Product List-style pages: Add, Edit, Details) ──
+     The app shell (Layout.vue) pads the scrolling area. --bleed-x / --bleed-y
+     reclaim part of that padding on the left, right and top, and --pad-x is this
+     page's own inner side padding. Each breakpoint at the bottom of this file
+     sets its own values.
+     Top spacing = page padding-top (16px) minus --bleed-y (22px) = the page is
+     pulled up only ~6px, so the "INVENTORY / …" title is fully visible.
+     Raise --bleed-y to move the page up, lower it to move the page down. */
   --bleed-x: 30px;
-  --bleed-y: 30px;
+  --bleed-y: 22px;
+  --pad-x: 24px;
   --p-gap: 14px;
 
   min-height: 100%;
   overflow-x: clip;             /* the page never scrolls sideways (clip, so sticky keeps working) */
   background: var(--p-bg);
-  padding: 8px 24px 40px;
+  padding:
+    16px
+    max(var(--pad-x), env(safe-area-inset-right))
+    40px
+    max(var(--pad-x), env(safe-area-inset-left));
+  margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0;
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--p-gap);
   transition: background-color .22s ease;
 }
 .prod-page > * { min-width: 0; }
-
-/* Desktop only: pull the page outward into the shell's padding (top, left AND right). */
-@media (min-width: 1001px) {
-  .prod-page { margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0; }
-}
 
 /* ── FORM LAYOUT ──
    Narrow screens: one column, cards ordered by the .o-* classes (the two column
@@ -1586,6 +1776,52 @@ html[data-theme="dark"] .form-card-icon--rose   { background: rgba(244,63,94,.18
   transition: background-color .15s, color .15s;
 }
 .barcode-scan-btn:hover { background: var(--p-accent); color: #fff; }
+
+/* GENERATE BARCODE FROM SKU */
+.barcode-gen-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gen-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; cursor: pointer;
+  font-family: inherit; font-size: 12px; font-weight: 700;
+  color: var(--p-accent); background: var(--p-accent-soft);
+  border: 1.5px solid var(--p-accent-border); border-radius: 9px;
+  touch-action: manipulation;
+  transition: background-color .15s, color .15s, border-color .15s, transform .15s;
+}
+.gen-btn:hover:not(:disabled) { background: var(--p-accent); border-color: var(--p-accent); color: #fff; }
+.gen-btn:active:not(:disabled) { transform: scale(.98); }
+.gen-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--p-ring); }
+.gen-btn:disabled { opacity: .6; cursor: not-allowed; }
+.gen-btn i { font-size: 11px; }
+
+/* LABEL PREVIEW (barcode / QR) */
+.label-preview {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border-radius: 12px;
+  background: var(--p-surface-sunken); border: 1px solid var(--p-border);
+}
+.label-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.label-seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; background: var(--p-surface); border: 1px solid var(--p-border-strong); }
+.label-seg-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; cursor: pointer;
+  border: none; border-radius: 7px; background: transparent; color: var(--p-text-muted);
+  font-family: inherit; font-size: 11.5px; font-weight: 700;
+  transition: background-color .15s, color .15s;
+}
+.label-seg-btn:hover { color: var(--p-accent); }
+.label-seg-btn--active, .label-seg-btn--active:hover { background: var(--p-accent); color: #fff; }
+.label-seg-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--p-ring); }
+.label-badge {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; background: var(--p-accent-soft); color: var(--p-accent);
+}
+/* Always white behind the code so it stays scannable in dark mode */
+.label-img-wrap {
+  display: flex; justify-content: center; padding: 8px; border-radius: 10px;
+  background: #fff; border: 1px solid var(--p-border);
+}
+.label-img { display: block; max-width: 100%; height: auto; max-height: 120px; }
+.label-img--qr { max-height: 170px; }
+.label-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .form-textarea {
   width: 100%; padding: 10px 14px;
@@ -1937,14 +2173,90 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
 .camera-reticle-corner--bl { bottom:0; left:0;  border-width: 0 0 2px 2px; }
 .camera-reticle-corner--br { bottom:0; right:0; border-width: 0 2px 2px 0; }
 
+/* UNSAVED-CHANGES CONFIRMATION (same look as POS.vue "Clear this sale?" and ProductCreate.vue)
+   Teleported to <body>, so it uses --c-* tokens directly with fallbacks. */
+.modal-backdrop {
+  position: fixed; inset: 0;
+  background: var(--c-overlay, rgba(0,0,0,.6)); backdrop-filter: blur(6px);
+  z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.modal {
+  position: relative; isolation: isolate;
+  background-color: var(--c-surface-overlay, #1e293b);
+  border: 1px solid var(--c-border, #334155);
+  border-radius: 20px; width: 100%; max-width: 480px;
+  max-height: calc(100vh - 40px);
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: var(--c-shadow-xl, 0 24px 60px rgba(0,0,0,.5));
+}
+.modal--confirm { max-width: 400px; }
+
+.confirm-body { padding: 28px 24px 8px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.confirm-icon {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(244,63,94,.14); color: #f43f5e; border: 1px solid rgba(244,63,94,.3);
+  display: flex; align-items: center; justify-content: center; font-size: 20px;
+}
+.confirm-title { margin: 4px 0 0; font-size: 17px; font-weight: 800; color: var(--c-text-primary, #f1f5f9); letter-spacing: -.01em; }
+.confirm-text  { margin: 0; font-size: 13px; line-height: 1.55; color: var(--c-text-muted, #94a3b8); max-width: 320px; }
+
+.modal-footer {
+  display: flex; gap: 10px; flex-shrink: 0;
+  padding: 14px 22px 20px; border-top: 1px solid var(--c-border, #334155);
+}
+.confirm-footer { border-top: none; padding-top: 18px; }
+.confirm-footer .modal-cancel, .confirm-footer .modal-confirm { flex: 1; }
+
+.modal-cancel {
+  height: 42px; border: 1.5px solid var(--c-border-strong, #47566b); border-radius: 10px;
+  background: none; color: var(--c-text-muted, #94a3b8); font-size: 13.5px; font-weight: 600;
+  font-family: inherit; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.modal-cancel:hover { background: var(--c-surface-raised, #26364b); color: var(--c-text-primary, #f1f5f9); }
+.modal-confirm {
+  height: 42px; border: none; border-radius: 10px;
+  background: linear-gradient(135deg, var(--c-accent, #f97316), var(--c-accent-deep, #c2410c));
+  color: #fff; font-size: 13.5px; font-weight: 700; font-family: inherit; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: opacity .15s, transform .15s, box-shadow .15s;
+}
+.modal-confirm--danger {
+  background: linear-gradient(135deg, #f43f5e, #be123c);
+  box-shadow: 0 4px 14px rgba(244,63,94,.35);
+}
+.modal-confirm--danger:hover { opacity: .92; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(244,63,94,.45); }
+.modal-cancel:focus-visible, .modal-confirm:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--c-accent-ring, rgba(249,115,22,.25)); }
+
+.modal-fade-enter-active { transition: opacity .22s ease, transform .22s ease; }
+.modal-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
+.modal-fade-enter-from, .modal-fade-leave-to { opacity: 0; transform: scale(.97) translateY(8px); }
+
+/* ══════════════════════════════════════════════════════
+   RESPONSIVE (same breakpoints and values on Add, Edit and Details)
+══════════════════════════════════════════════════════ */
+
+/* Large screens: more breathing room */
+@media (min-width: 1500px) {
+  .prod-page { --pad-x: 32px; }
+}
+
+/* Tablets and below */
+@media (max-width: 1000px) {
+  .prod-page { --bleed-x: 22px; --bleed-y: 16px; }
+}
+
 @media (max-width: 1359px) and (min-width: 801px) {
   .summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
 @media (max-width: 900px) {
-  .prod-page { padding: 8px 14px 32px; --p-gap: 12px; }
+  .prod-page { --pad-x: 16px; --p-gap: 12px; padding-bottom: 32px; }
 }
+
+/* Phones */
 @media (max-width: 800px) {
-  .prod-page { padding: 8px 16px 24px; }
+  .prod-page { padding-bottom: 24px; }
   .page-eyebrow, .page-title, .page-crumb-sep { font-size: 14px; }
   .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
   .spec-row { grid-template-columns: 1fr 1fr; }
@@ -1955,6 +2267,9 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
   .form-card-tools { margin-left: 0; width: 100%; justify-content: space-between; }
   .variant-mini { display: none; }
   .barcode-hidden-input { font-size: 16px; }   /* stops iOS zooming into the field */
+  .gen-btn { height: 38px; }
+  .label-seg-btn { height: 30px; }
+  .label-actions .mini-btn { height: 34px; }
   .save-bar { bottom: 10px; padding: 10px; border-radius: 14px; }
   .save-bar-status { display: none; }
   .save-bar-actions { width: 100%; }
@@ -1962,10 +2277,17 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
   .save-bar-actions .btn--ghost { flex: 0 0 auto; }
   .kbd { display: none; }
 }
+
+/* Phones: spacing tokens */
+@media (max-width: 600px) {
+  .prod-page { --bleed-x: 16px; --bleed-y: 12px; --pad-x: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .save-dot--dirty, .skeleton-icon, .skeleton-line, .skeleton-field { animation: none; }
   .variant-toggle i, .ready-bar span { transition: none; }
   .alert-fade-enter-active, .alert-fade-leave-active { transition: none; }
   .scan-fade-enter-active, .scan-fade-leave-active { transition: none; }
+  .modal-fade-enter-active, .modal-fade-leave-active { transition: none; }
 }
 </style>

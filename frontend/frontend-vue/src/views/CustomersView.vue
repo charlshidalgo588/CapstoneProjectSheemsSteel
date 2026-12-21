@@ -145,6 +145,18 @@
               Customers qualify as repeat buyers after {{ minVisits }} purchases, or when added from your client's list.
             </p>
           </div>
+
+          <!-- Lets the client decide how many purchases make a repeat buyer -->
+          <button
+            type="button"
+            class="rule-btn"
+            title="Change how many purchases make a repeat buyer"
+            @click="openRule"
+          >
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+            <span class="rule-btn-text">Repeat buyer after <strong>{{ minVisits }}</strong> {{ minVisits === 1 ? 'purchase' : 'purchases' }}</span>
+            <span class="rule-btn-edit">Change</span>
+          </button>
         </header>
 
         <!-- States -->
@@ -226,11 +238,11 @@
                 >
                   <td class="td-cust">
                     <div class="cell-person">
-                      <span class="avatar" :class="{ 'avatar--repeat': c.is_repeat }" aria-hidden="true">{{ initials(c.CustomerName) }}</span>
+                      <span class="avatar" :class="{ 'avatar--repeat': isRepeat(c) }" aria-hidden="true">{{ initials(c.CustomerName) }}</span>
                       <div class="cell-person-info">
                         <div class="cell-name">
                           {{ c.CustomerName || 'Unnamed' }}
-                          <span v-if="c.is_repeat" class="pill pill--repeat">Repeat buyer</span>
+                          <span v-if="isRepeat(c)" class="pill pill--repeat">Repeat buyer</span>
                         </div>
                         <div class="cell-sub">{{ c.ContactNumber || 'no phone' }} · {{ c.CustomerCode }}</div>
                       </div>
@@ -238,7 +250,7 @@
                   </td>
                   <td class="td-vis" data-label="Purchases">
                     <div class="cell-strong">{{ c.visits }}</div>
-                    <div v-if="c.is_repeat" class="cell-sub">
+                    <div v-if="isRepeat(c)" class="cell-sub">
                       {{ c.qualified_by === 'list' ? "From client's list" : 'Reached ' + minVisits + ' purchases' }}
                     </div>
                     <template v-else>
@@ -393,6 +405,97 @@
         </div>
       </div>
 
+      <!-- ── REPEAT BUYER RULE MODAL ── -->
+      <div v-if="ruleForm.open" class="modal-backdrop" @click.self="closeRule">
+        <div class="modal modal--form" role="dialog" aria-modal="true" aria-label="Repeat buyer rule">
+          <div class="modal-head">
+            <div>
+              <p class="modal-eyebrow">Repeat buyer rule</p>
+              <h3 class="modal-title">Purchases needed to qualify</h3>
+            </div>
+            <button type="button" class="modal-close" @click="closeRule" aria-label="Close">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <div class="form-body">
+            <p class="form-note">
+              A customer becomes a repeat buyer once they reach this many purchases.
+              Buyers added from your client's list always stay repeat buyers.
+            </p>
+
+            <div class="field">
+              <label class="field-label" for="rule-input">Purchases needed</label>
+              <div class="stepper">
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  aria-label="One fewer purchase"
+                  :disabled="ruleForm.saving || (draftRule !== null && draftRule <= RULE_MIN)"
+                  @click="bumpRule(-1)"
+                ><i class="fa-solid fa-minus"></i></button>
+                <input
+                  id="rule-input"
+                  ref="ruleInput"
+                  v-model="ruleForm.value"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  class="field-input stepper-input"
+                  @input="onRuleInput"
+                  @keydown.enter="saveRule"
+                  @keydown.up.prevent="bumpRule(1)"
+                  @keydown.down.prevent="bumpRule(-1)"
+                />
+                <button
+                  type="button"
+                  class="stepper-btn"
+                  aria-label="One more purchase"
+                  :disabled="ruleForm.saving || (draftRule !== null && draftRule >= RULE_MAX)"
+                  @click="bumpRule(1)"
+                ><i class="fa-solid fa-plus"></i></button>
+              </div>
+
+              <div class="chips" role="group" aria-label="Quick picks">
+                <button
+                  v-for="n in RULE_PRESETS"
+                  :key="n"
+                  type="button"
+                  class="chip"
+                  :class="{ 'chip--on': draftRule === n }"
+                  :aria-pressed="draftRule === n"
+                  @click="setRule(n)"
+                >{{ n }}</button>
+              </div>
+              <span class="field-hint">Choose a whole number from {{ RULE_MIN }} to {{ RULE_MAX }}.</span>
+            </div>
+
+            <p v-if="rulePreview" class="rule-preview">
+              <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+              <span>
+                At <strong>{{ draftRule }}</strong> {{ draftRule === 1 ? 'purchase' : 'purchases' }},
+                <strong>{{ rulePreview.count }}</strong> of {{ customers.length }} customers would be repeat buyers
+                <template v-if="rulePreview.delta !== 0">
+                  ({{ rulePreview.delta > 0 ? '+' : '−' }}{{ Math.abs(rulePreview.delta) }} from today).
+                </template>
+                <template v-else>(no change from today).</template>
+              </span>
+            </p>
+
+            <p v-if="ruleForm.error" class="form-error" role="alert"><i class="fa-solid fa-circle-exclamation"></i> {{ ruleForm.error }}</p>
+          </div>
+
+          <div class="form-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn-ghost" :disabled="ruleForm.saving" @click="closeRule">Cancel</button>
+            <button type="button" class="btn-primary" :disabled="ruleForm.saving || draftRule === null" @click="saveRule">
+              <i v-if="ruleForm.saving" class="fa-solid fa-spinner fa-spin"></i>
+              Save rule
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- ── PURCHASE HISTORY MODAL ── -->
       <div v-if="detail.open" class="modal-backdrop" @click.self="closeDetail">
         <div class="modal" role="dialog" aria-modal="true" aria-label="Purchase history">
@@ -486,7 +589,7 @@ import Layout from '@/components/Layout.vue'
 import api from '@/api/axios'
 
 const customers = ref([])
-const minVisits = ref(10) // overwritten by the API (REPEAT_MIN_PURCHASES in CustomerController)
+const minVisits = ref(10) // overwritten by the API (the client's repeat buyer rule)
 const loading   = ref(false)
 const loadError = ref('')
 
@@ -510,6 +613,7 @@ let   headerObserver = null
 const directoryEl = ref(null)
 const searchInput = ref(null)
 const nameInput   = ref(null)
+const ruleInput   = ref(null)
 const flash       = ref(false)
 const toast       = ref('')
 let toastTimer = null
@@ -572,6 +676,17 @@ function initials(name) {
 }
 function remaining(c) { return Math.max(0, minVisits.value - num(c.visits)) }
 function progress(c) { return Math.min(100, Math.round((num(c.visits) / minVisits.value) * 100)) }
+
+/* ── repeat buyer rule ──
+   A customer is a repeat buyer when they came from the client's list, or when their
+   purchases have reached the current rule. Computed here from the live rule so the
+   page reacts the moment the rule changes. */
+function qualifiesAt(c, n) {
+  return c.qualified_by === 'list' || num(c.visits) >= n
+}
+function isRepeat(c) {
+  return qualifiesAt(c, minVisits.value)
+}
 
 // Same rule as the server: ignore capitals and extra spaces when comparing names.
 function normName(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase() }
@@ -676,7 +791,7 @@ async function loadCustomers() {
 }
 
 const kpis = computed(() => {
-  const repeatRows = customers.value.filter((c) => c.is_repeat)
+  const repeatRows = customers.value.filter(isRepeat)
   return {
     total: customers.value.length,
     repeat: repeatRows.length,
@@ -701,8 +816,9 @@ const activeKpi = computed(() => {
 const visibleRows = computed(() => {
   const q = search.value.trim().toLowerCase()
   const rows = customers.value.filter((c) => {
-    if (view.value === 'repeat' && !c.is_repeat) return false
-    if (view.value === 'tracking' && c.is_repeat) return false
+    const repeat = isRepeat(c)
+    if (view.value === 'repeat' && !repeat) return false
+    if (view.value === 'tracking' && repeat) return false
     if (!q) return true
     return (
       String(c.CustomerName || '').toLowerCase().includes(q) ||
@@ -756,7 +872,7 @@ function goPage(p) {
 
 // Any change to the list starts again from the first page.
 watch([view, search, sortKey, sortDir], () => { page.value = 1 })
-// If the list shrinks (delete, reload), never stay on a page that no longer exists.
+// If the list shrinks (delete, reload, rule change), never stay on a page that no longer exists.
 watch(totalPages, (t) => { if (page.value > t) page.value = t })
 
 function setSort(key) {
@@ -957,7 +1073,7 @@ function duplicateMessage(name, mode, ignoreId) {
   if (!match) return ''
   if (mode === 'create') {
     // A name that is only being tracked is upgraded by the server, so only block real repeat buyers.
-    return match.is_repeat
+    return isRepeat(match)
       ? `“${match.CustomerName}” is already a repeat buyer (${match.CustomerCode}). No duplicate was added.`
       : ''
   }
@@ -1024,6 +1140,78 @@ async function deleteCustomer() {
   }
 }
 
+/* ── repeat buyer rule (how many purchases qualify) ── */
+const RULE_MIN     = 1
+const RULE_MAX     = 999
+const RULE_PRESETS = [3, 5, 10, 15, 20]
+
+// `value` is kept as text so the box can be cleared and retyped freely.
+const ruleForm = ref({ open: false, value: '10', saving: false, error: '' })
+
+// The number currently typed, or null while it is empty / out of range.
+const draftRule = computed(() => {
+  const raw = String(ruleForm.value.value).trim()
+  if (!/^\d+$/.test(raw)) return null
+  const n = parseInt(raw, 10)
+  return n >= RULE_MIN && n <= RULE_MAX ? n : null
+})
+
+// "At N purchases, X of Y customers would be repeat buyers (+Z from today)."
+const rulePreview = computed(() => {
+  const n = draftRule.value
+  if (n === null) return null
+  const count = customers.value.filter((c) => qualifiesAt(c, n)).length
+  return { count, delta: count - kpis.value.repeat }
+})
+
+function openRule() {
+  ruleForm.value = { open: true, value: String(minVisits.value), saving: false, error: '' }
+  nextTick(() => { ruleInput.value?.focus(); ruleInput.value?.select() })
+}
+function closeRule() {
+  if (ruleForm.value.saving) return
+  ruleForm.value.open = false
+}
+function onRuleInput() {
+  // digits only, at most 3 of them
+  ruleForm.value.value = String(ruleForm.value.value).replace(/\D/g, '').slice(0, 3)
+  ruleForm.value.error = ''
+}
+function setRule(n) {
+  ruleForm.value.value = String(n)
+  ruleForm.value.error = ''
+}
+function bumpRule(step) {
+  const base = draftRule.value ?? minVisits.value
+  setRule(Math.min(RULE_MAX, Math.max(RULE_MIN, base + step)))
+}
+
+async function saveRule() {
+  if (ruleForm.value.saving) return
+  const n = draftRule.value
+  if (n === null) {
+    ruleForm.value.error = `Enter a whole number from ${RULE_MIN} to ${RULE_MAX}.`
+    return
+  }
+  if (n === minVisits.value) { ruleForm.value.open = false; return }
+
+  ruleForm.value.saving = true
+  ruleForm.value.error = ''
+  try {
+    const { data } = await api.put('/api/customer-settings', { min_purchases: n })
+    minVisits.value = data?.min_visits || n
+    ruleForm.value.saving = false
+    ruleForm.value.open = false
+    await loadCustomers()
+    showToast(`Repeat buyers now need ${minVisits.value} ${minVisits.value === 1 ? 'purchase' : 'purchases'}`)
+  } catch (e) {
+    ruleForm.value.error = firstError(e, 'Could not save the rule. Please try again.')
+    console.error('repeat rule save error:', e)
+  } finally {
+    ruleForm.value.saving = false
+  }
+}
+
 /* ── purchase history ── */
 const detailTotal = computed(() => detail.value.sales.reduce((s, x) => s + num(x.TotalAmount), 0))
 
@@ -1046,12 +1234,13 @@ function closeDetail() { detail.value.open = false }
 function onKey(e) {
   if (e.key === 'Escape') {
     if (sortOpen.value) { closeSort(); sortTrigger.value?.focus(); return }
-    if (form.value.open) closeForm()
+    if (ruleForm.value.open) closeRule()
+    else if (form.value.open) closeForm()
     else if (detail.value.open) closeDetail()
     return
   }
   // "/" jumps to search (unless the person is already typing somewhere).
-  if (e.key === '/' && !form.value.open && !detail.value.open && !sortOpen.value) {
+  if (e.key === '/' && !form.value.open && !ruleForm.value.open && !detail.value.open && !sortOpen.value) {
     const tag = (e.target && e.target.tagName) || ''
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable)) return
     e.preventDefault()
@@ -1109,19 +1298,21 @@ onBeforeUnmount(() => {
   --il-ease: cubic-bezier(.16, 1, .3, 1);
   --radius: 16px;
 
-  /* ── SPACE TUNING (same values as Product List, Transaction, Home, Reports) ──
+  /* ── SPACE TUNING ──
      The app shell (Layout.vue) adds its own padding around every page.
-     --bleed-x / --bleed-y let this page reclaim part of that padding
-     (left, right and top) on EVERY screen size; each breakpoint below sets
-     its own values. --il-pad-x is the page's own inner side padding.
-     Raise a bleed value to push content closer to the edge; lower it (or set
-     it to 0px) if content ever touches the sidebar, top bar or screen edge.
+     --bleed-x lets this page reclaim part of the shell's LEFT / RIGHT padding.
+     --bleed-y is 0 on purpose: the shell's scroll area starts right under the top
+     bar, so pulling the page upward (a negative top margin) pushes the page header
+     UNDER the top bar and cuts it off. With 0 the page starts just below the top
+     bar, the same as the Reports page. Raise it only if you want the page
+     closer to the top bar.
+     --il-pad-x is the page's own inner side padding.
 
      IMPORTANT: do NOT add `max-width: 100%` to .cust-page. It caps the width at
      the shell's content box, so the negative side margins below can no longer
      stretch the page and a strip is left empty. */
   --bleed-x: 30px;
-  --bleed-y: 30px;
+  --bleed-y: 0px;
   --il-gap: 12px;
   --il-pad-x: 24px;
 
@@ -1132,8 +1323,8 @@ onBeforeUnmount(() => {
   min-height: 100%;
   overflow-x: clip;             /* never scrolls sideways (clip, so sticky keeps working) */
   background: var(--c-bg, #0f172a);
-  padding: 8px max(var(--il-pad-x), env(safe-area-inset-right)) 40px max(var(--il-pad-x), env(safe-area-inset-left));
-  /* reclaim the shell's top / left / right padding on every screen size */
+  padding: 10px max(var(--il-pad-x), env(safe-area-inset-right)) 40px max(var(--il-pad-x), env(safe-area-inset-left));
+  /* reclaim the shell's left / right padding (top stays untouched, see above) */
   margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0;
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--il-gap);
@@ -1343,6 +1534,24 @@ html[data-theme="dark"] .cust-page {
 .card-sub   { margin: 4px 0 0; font-size: 12.5px; color: var(--il-text-muted); line-height: 1.45; max-width: 520px; }
 .count-chip { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 20px; background: var(--il-accent-soft); color: var(--il-accent); }
 
+/* Repeat buyer rule button (opens the rule dialog) */
+.rule-btn {
+  display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0;
+  height: 38px; padding: 0 8px 0 12px;
+  border: 1.5px solid var(--il-border-strong); border-radius: 10px;
+  background: var(--il-surface); color: var(--il-text-secondary);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.rule-btn > i { color: var(--il-accent); font-size: 12px; }
+.rule-btn strong { color: var(--il-text-primary); font-variant-numeric: tabular-nums; }
+.rule-btn-edit {
+  padding: 3px 9px; border-radius: 7px;
+  background: var(--il-accent-soft); color: var(--il-accent);
+  font-size: 11.5px; font-weight: 700;
+}
+.rule-btn:hover { border-color: var(--il-accent-border); background: var(--il-accent-soft); color: var(--il-text-primary); }
+
 /* States */
 .state {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -1492,6 +1701,43 @@ html[data-theme="dark"] .cust-page {
 .form-actions .spacer { flex: 1; }
 .confirm-text { flex: 1 1 100%; margin: 0 0 4px; font-size: 12.5px; color: var(--il-text-secondary); line-height: 1.5; }
 
+/* Repeat buyer rule dialog: number stepper, quick picks, live preview */
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper-btn {
+  width: 42px; height: 42px; flex-shrink: 0; border-radius: 10px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--il-border-strong); background: var(--il-surface);
+  color: var(--il-text-secondary); font-size: 12px;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.stepper-btn:hover:not(:disabled) { color: var(--il-accent); border-color: var(--il-accent-border); background: var(--il-accent-soft); }
+.stepper-btn:disabled { opacity: .4; cursor: not-allowed; }
+.stepper-input {
+  flex: 1; min-width: 0; text-align: center;
+  font-size: 20px; font-weight: 800; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.chip {
+  min-width: 40px; height: 32px; padding: 0 12px; border-radius: 20px; cursor: pointer;
+  border: 1px solid var(--il-border-strong); background: var(--il-surface);
+  color: var(--il-text-secondary); font-family: inherit; font-size: 12.5px; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.chip:hover:not(.chip--on) { color: var(--il-accent); border-color: var(--il-accent-border); background: var(--il-accent-soft); }
+.chip--on { background: var(--il-accent); border-color: var(--il-accent); color: #fff; }
+
+.rule-preview {
+  margin: 0; padding: 10px 12px; border-radius: 10px;
+  background: var(--il-surface-sunken); border: 1px solid var(--il-border);
+  font-size: 12.5px; line-height: 1.55; color: var(--il-text-secondary);
+  display: flex; align-items: flex-start; gap: 9px;
+}
+.rule-preview i { margin-top: 3px; color: var(--il-accent); flex-shrink: 0; }
+.rule-preview strong { color: var(--il-text-primary); font-variant-numeric: tabular-nums; }
+
 /* Purchase history */
 .detail-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .detail-stats > div {
@@ -1568,9 +1814,9 @@ html[data-theme="dark"] .cust-page {
 
 /* ══════════════════════════════════════════════════════════
    RESPONSIVE
-   --bleed-x / --bleed-y reclaim the shell's padding at every size,
-   --il-pad-x is the page's own inner side padding. These are the SAME
-   values the Product List and Transaction pages use at every breakpoint.
+   --bleed-x reclaims the shell's side padding at every size,
+   --il-pad-x is the page's own inner side padding. --bleed-y stays 0
+   everywhere so the page header is never pushed under the top bar.
 ══════════════════════════════════════════════════════════ */
 
 /* ── Large screens: more breathing room ── */
@@ -1596,21 +1842,21 @@ html[data-theme="dark"] .cust-page {
 
 /* ── Tablet landscape ── */
 @media (max-width: 1100px) {
-  .cust-page { --bleed-x: 22px; --bleed-y: 24px; }
+  .cust-page { --bleed-x: 22px; --bleed-y: 0px; }
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ── Tablet portrait ── */
 @media (max-width: 900px) {
-  .cust-page { --il-pad-x: 16px; --il-gap: 12px; padding-top: 8px; padding-bottom: 32px; }
+  .cust-page { --il-pad-x: 16px; --il-gap: 12px; padding-top: 10px; padding-bottom: 32px; }
 }
 
 /* ── Phone ──
-   Goals (same as Product List / Transaction): edge-to-edge layout that uses the shell's top and
+   Goals (same as Product List / Transaction): edge-to-edge layout that uses the shell's
    side padding, big touch targets (≥ 40px), and customer cards instead of a wide table. */
 @media (max-width: 700px) {
   .cust-page {
-    --bleed-x: 16px; --bleed-y: 12px; --il-pad-x: 12px; --il-gap: 10px;
+    --bleed-x: 16px; --bleed-y: 0px; --il-pad-x: 12px; --il-gap: 10px;
     padding-top: 12px;
     padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   }
@@ -1641,6 +1887,8 @@ html[data-theme="dark"] .cust-page {
   /* Directory card */
   .card { border-radius: 14px; }
   .card-head { padding: 14px 14px 12px; }
+  .rule-btn { width: 100%; height: 44px; justify-content: flex-start; }
+  .rule-btn-edit { margin-left: auto; }
 
   /* Sort row */
   .mobile-tools {
@@ -1707,6 +1955,9 @@ html[data-theme="dark"] .cust-page {
   .modal-backdrop { padding: 12px; }
   .modal { padding: 18px 16px 16px; }
   .field-input { height: 46px; font-size: 16px; }   /* 16px stops iOS zoom */
+  .stepper-btn { width: 46px; height: 46px; }
+  .stepper-input { font-size: 20px; }
+  .chip { height: 38px; min-width: 44px; }
   .btn-primary, .btn-ghost, .btn-danger { height: 46px; }
   .detail-stats { grid-template-columns: 1fr; }
   .toast { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 24px); }

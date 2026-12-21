@@ -30,6 +30,9 @@ class ReportsController extends Controller
     /** Earliest year the custom range may reach back to (matches the page's year picker). */
     private const MIN_RANGE_YEAR = 2000;
 
+    /** How many customers / services / workers are sent to the page. */
+    private const PEOPLE_LIMIT = 50;
+
     private function svcSub()
     {
         return DB::raw('(SELECT SaleID, SUM(WorkerAmount) AS worker_total FROM sale_services GROUP BY SaleID) as svc');
@@ -132,6 +135,11 @@ class ReportsController extends Controller
             ->orderByDesc('total_quantity')
             ->get();
 
+        // --- PEOPLE & SERVICES (same period, same "shop sales" rule as the rest of the report) ---
+        [$topCustomers, $walkIn] = $this->customersBlock($p);
+        $topServices = $this->servicesBlock($p, 'sale_services.Description', 'charged');
+        $topWorkers  = $this->servicesBlock($p, 'sale_services.WorkerName', 'jobs', true);
+
         // --- SERIES (hour / day / month buckets) ---
         $bucket = $p['bucket'];
 
@@ -207,6 +215,12 @@ class ReportsController extends Controller
             'daily_profit'      => $profitSeries,   // kept for older callers
             'monthly_total'     => $totalSales,
             'service_profit'    => round($serviceProfit, 2), // shop's share of extra services
+
+            // People & services
+            'top_customers'     => $topCustomers,
+            'walk_in'           => $walkIn,
+            'top_services'      => $topServices,
+            'top_workers'       => $topWorkers,
         ];
 
         if ($request->boolean('include_sales', true)) {
@@ -214,6 +228,79 @@ class ReportsController extends Controller
         }
 
         return response()->json($payload, 200);
+    }
+
+    /**
+     * Customers who bought in the period (tracked customers only) plus the
+     * walk-in total (sales with no CustomerID), both on the "shop sales" rule.
+     *
+     * @return array{0: \Illuminate\Support\Collection, 1: array}
+     */
+    private function customersBlock(array $p): array
+    {
+        $customers = $this->netSalesQuery()
+            ->join('customers', 'customers.CustomerID', '=', 'sales.CustomerID')
+            ->whereBetween('sales.SaleDate', [$p['start'], $p['end']])
+            ->selectRaw('sales.CustomerID, customers.CustomerName as name, COUNT(*) as visits, '
+                . self::NET_SALES_SQL . ' as total_spent, MAX(sales.SaleDate) as last_visit')
+            ->groupBy('sales.CustomerID', 'customers.CustomerName')
+            ->orderByDesc('total_spent')
+            ->limit(self::PEOPLE_LIMIT)
+            ->get()
+            ->map(fn ($r) => [
+                'id'          => (int) $r->CustomerID,
+                'name'        => $r->name,
+                'visits'      => (int) $r->visits,
+                'total_spent' => round((float) $r->total_spent, 2),
+                'last_visit'  => Carbon::parse($r->last_visit)->format('M j'),
+            ])
+            ->values();
+
+        $walk = $this->netSalesQuery()
+            ->whereBetween('sales.SaleDate', [$p['start'], $p['end']])
+            ->whereNull('sales.CustomerID')
+            ->selectRaw('COUNT(*) as visits, ' . self::NET_SALES_SQL . ' as total')
+            ->first();
+
+        return [
+            $customers,
+            [
+                'visits' => (int) ($walk->visits ?? 0),
+                'total'  => round((float) ($walk->total ?? 0), 2),
+            ],
+        ];
+    }
+
+    /**
+     * Services (grouped by Description) or workers (grouped by WorkerName).
+     * Grouping ignores capitals and extra spaces: "Welding" = "welding ".
+     * Workers: lines with no worker name are left out.
+     */
+    private function servicesBlock(array $p, string $column, string $orderBy, bool $skipBlank = false)
+    {
+        $q = $this->servicesQuery($p);
+
+        if ($skipBlank) {
+            $q->whereRaw("TRIM(COALESCE($column, '')) <> ''");
+        }
+
+        return $q
+            ->selectRaw("MIN(TRIM($column)) as name, COUNT(*) as jobs, "
+                . 'SUM(sale_services.Fee) as charged, '
+                . 'SUM(sale_services.OwnerAmount) as shop_share, '
+                . 'SUM(sale_services.WorkerAmount) as worker_pay')
+            ->groupByRaw("LOWER(TRIM($column))")
+            ->orderByDesc($orderBy)
+            ->limit(self::PEOPLE_LIMIT)
+            ->get()
+            ->map(fn ($r) => [
+                'name'       => $r->name,
+                'jobs'       => (int) $r->jobs,
+                'charged'    => round((float) $r->charged, 2),
+                'shop_share' => round((float) $r->shop_share, 2),
+                'worker_pay' => round((float) $r->worker_pay, 2),
+            ])
+            ->values();
     }
 
     /**

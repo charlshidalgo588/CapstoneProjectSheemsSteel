@@ -952,11 +952,14 @@ html[data-theme="dark"] .settings-page, html[data-theme="dark"] .team-modal-back
      every page. --bleed-* lets this page reclaim part of it on desktop.
      Raise a value to push the content closer to the edge, lower it (or set
      it to 0px) if content ever touches the sidebar or top bar.
+     --bleed-y was 30px, which pulled the title up underneath the top bar.
+     It is now 12px so the heading clears the bar the same way it does on
+     the Reports page. Set it to 0px to move the page down a little more.
      --bleed-b / --bleed-bm stay at 0 on purpose: pulling the page's bottom edge
      up into the shell padding stops the floating save bar from resting at the
      bottom (same as Add New Item, which has no bottom bleed). */
   --bleed-x: 32px;
-  --bleed-y: 30px;
+  --bleed-y: 12px;
   --bleed-b: 0px;
   /* Same idea for tablet and phone (below 1001px). The shell pads those screens
      too, so the page pulls out into that padding. Raise these to use more space,

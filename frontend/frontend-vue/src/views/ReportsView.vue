@@ -6,11 +6,6 @@
       <header class="page-header">
         <div class="page-heading">
           <h1 class="page-title">Reports</h1>
-          <p class="page-sub">
-            <span>{{ periodLabel || 'Loading…' }}</span>
-            <span v-if="mode === 'range'" class="chip chip--muted">{{ rangeStepText }}</span>
-            <span v-if="isCurrentPeriod" class="chip chip--live">In progress</span>
-          </p>
           <p v-if="lastUpdated && !loading" class="page-updated">Updated {{ lastUpdated }}</p>
         </div>
 
@@ -300,7 +295,7 @@
             </article>
 
             <!-- Secondary KPIs -->
-            <article v-for="s in secondaryStats" :key="s.key" class="stat stat--tip" tabindex="0" v-bind="tipBind(() => statTip(s.key))">
+            <article v-for="s in secondaryStats" :key="s.key" class="stat stat--tip" :class="`stat--${s.tone}`" tabindex="0" v-bind="tipBind(() => statTip(s.key))">
               <span class="stat-icon" :class="`stat-icon--${s.tone}`"><i class="fa-solid" :class="s.icon"></i></span>
               <div class="stat-body">
                 <p class="stat-label">{{ s.label }}</p>
@@ -314,13 +309,16 @@
         <!-- ── 2. TREND ── -->
         <section class="card" aria-labelledby="rp-trend">
           <header class="card-head">
-            <div>
-              <h2 id="rp-trend" class="card-title">{{ seriesWord }} sales and profit</h2>
-              <p class="card-sub">
-                <span class="hint-pointer">Hover for exact values and margin.</span>
-                <span class="hint-touch">Tap the chart for exact values.</span>
-                Use the buttons to hide a line.
-              </p>
+            <div class="card-head-l">
+              <span class="card-icon"><i class="fa-solid fa-chart-line"></i></span>
+              <div>
+                <h2 id="rp-trend" class="card-title">{{ seriesWord }} sales and profit</h2>
+                <p class="card-sub">
+                  <span class="hint-pointer">Hover for exact values and margin.</span>
+                  <span class="hint-touch">Tap the chart for exact values.</span>
+                  Use the buttons to hide a line.
+                </p>
+              </div>
             </div>
             <div class="legend-row">
               <button
@@ -356,9 +354,12 @@
         <!-- ── 3. BUSIEST HEATMAP (adapts: Day → hours, Week / short Range → strip, Month / long Range → calendar, Year → months) ── -->
         <section class="card" aria-labelledby="rp-heat">
           <header class="card-head">
-            <div>
-              <h2 id="rp-heat" class="card-title">{{ heatTitle }}</h2>
-              <p class="card-sub">{{ heatSub }}</p>
+            <div class="card-head-l">
+              <span class="card-icon card-icon--violet"><i class="fa-solid fa-table-cells"></i></span>
+              <div>
+                <h2 id="rp-heat" class="card-title">{{ heatTitle }}</h2>
+                <p class="card-sub">{{ heatSub }}</p>
+              </div>
             </div>
             <div class="seg seg--sm" role="group" aria-label="Heatmap metric">
               <button type="button" class="seg-btn" :class="{ 'seg-btn--active': calMetric === 'total' }" :aria-pressed="calMetric === 'total'" @click="calMetric = 'total'">Sales</button>
@@ -447,9 +448,12 @@
 
           <section class="card" aria-labelledby="rp-mix">
             <header class="card-head">
-              <div>
-                <h2 id="rp-mix" class="card-title">Where sales come from</h2>
-                <p class="card-sub">Share of {{ periodLabel || 'this period' }} {{ mixNoun }} by product</p>
+              <div class="card-head-l">
+                <span class="card-icon"><i class="fa-solid fa-chart-pie"></i></span>
+                <div>
+                  <h2 id="rp-mix" class="card-title">Where sales come from</h2>
+                  <p class="card-sub">Share of {{ periodLabel || 'this period' }} {{ mixNoun }} by product</p>
+                </div>
               </div>
               <div class="seg seg--sm" role="group" aria-label="Measure by">
                 <button type="button" class="seg-btn" :class="{ 'seg-btn--active': topMetric === 'sales' }" :aria-pressed="topMetric === 'sales'" @click="setTopMetric('sales')">By sales</button>
@@ -551,9 +555,12 @@
           <!-- Inventory: same low / out-of-stock rules as the Home dashboard -->
           <aside class="card" aria-labelledby="rp-inv">
             <header class="card-head">
-              <div>
-                <h2 id="rp-inv" class="card-title">Inventory</h2>
-                <p class="card-sub">Current stock. Not affected by the period above.</p>
+              <div class="card-head-l">
+                <span class="card-icon card-icon--amber"><i class="fa-solid fa-boxes-stacked"></i></span>
+                <div>
+                  <h2 id="rp-inv" class="card-title">Inventory</h2>
+                  <p class="card-sub">Current stock. Not affected by the period above.</p>
+                </div>
               </div>
             </header>
 
@@ -591,6 +598,59 @@
             </div>
           </aside>
         </div>
+
+        <!-- ── 5. PEOPLE AND SERVICES: who buys · which services · who does the work ── -->
+        <section class="card" aria-labelledby="rp-people">
+          <header class="card-head">
+            <div class="card-head-l">
+              <span class="card-icon card-icon--violet"><i class="fa-solid fa-users"></i></span>
+              <div>
+                <h2 id="rp-people" class="card-title">People and services</h2>
+                <p class="card-sub">{{ peopleTakeaway || 'Nothing recorded for this period.' }}</p>
+              </div>
+            </div>
+            <div class="seg seg--sm" role="group" aria-label="Show">
+              <button type="button" class="seg-btn" :class="{ 'seg-btn--active': peopleTab === 'customers' }" :aria-pressed="peopleTab === 'customers'" @click="setPeopleTab('customers')">Who buys</button>
+              <button type="button" class="seg-btn" :class="{ 'seg-btn--active': peopleTab === 'services' }" :aria-pressed="peopleTab === 'services'" @click="setPeopleTab('services')">Services</button>
+              <button type="button" class="seg-btn" :class="{ 'seg-btn--active': peopleTab === 'workers' }" :aria-pressed="peopleTab === 'workers'" @click="setPeopleTab('workers')">Who works</button>
+            </div>
+          </header>
+
+          <ul v-if="peopleRows.length" class="pp-list">
+            <li v-for="r in peopleRows" :key="r.key" class="pp-row" tabindex="0" v-bind="tipBind(() => peopleTip(r))">
+              <div class="pp-top"><strong>{{ r.name }}</strong><span>{{ peso(r.value) }}</span></div>
+              <div class="pp-bar">
+                <template v-if="r.kept !== undefined">
+                  <span class="pp-fill pp-fill--kept" :style="{ width: (barsReady && r.value ? r.pct * (r.kept / r.value) : 0) + '%' }"></span>
+                  <span class="pp-fill pp-fill--paid" :style="{ width: (barsReady && r.value ? r.pct * (r.paid / r.value) : 0) + '%' }"></span>
+                </template>
+                <span v-else class="pp-fill pp-fill--sales" :style="{ width: (barsReady ? r.pct : 0) + '%' }"></span>
+              </div>
+              <p class="pp-sub">{{ r.sub }}<template v-if="r.kept !== undefined"> · shop kept {{ peso(r.kept) }}</template></p>
+            </li>
+          </ul>
+          <p v-else class="empty">
+            <i class="fa-solid fa-users"></i>
+            Nothing recorded for this period.
+          </p>
+
+          <button
+            v-if="peopleAllRows.length > PEOPLE_PREVIEW"
+            type="button"
+            class="link-btn link-btn--block"
+            @click="showAllPeople = !showAllPeople"
+          >
+            {{ showAllPeople ? 'Show fewer' : `Show all ${peopleAllRows.length}` }}
+          </button>
+
+          <p v-if="peopleTab === 'customers' && walkIn.visits" class="pp-note">
+            Walk-in sales (no customer name): {{ walkIn.visits }} {{ walkIn.visits === 1 ? 'sale' : 'sales' }} · {{ peso(walkIn.total) }}
+          </p>
+          <p v-if="peopleTab !== 'customers' && peopleRows.length" class="pp-legend">
+            <i class="sl sl--profit"></i>Kept by shop
+            <i class="sl pp-dot-paid"></i>Paid to worker
+          </p>
+        </section>
 
       </div>
 
@@ -760,9 +820,63 @@
           <p v-else class="ps-empty">No sales recorded for this period.</p>
         </section>
 
-        <!-- 05 Inventory -->
+        <!-- 05 Customers, services and workers -->
+        <section class="ps-section">
+          <h2 class="ps-h2"><span class="ps-num">05</span>Customers, services and workers <small>top 10 each</small></h2>
+
+          <table v-if="printPeople.customers.length" class="ps-table">
+            <thead>
+              <tr><th>Customer</th><th class="num">Visits</th><th class="num">Shop sales</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="c in printPeople.customers" :key="c.id">
+                <td class="ps-strong">{{ c.name }}</td>
+                <td class="num">{{ c.visits }}</td>
+                <td class="num">₱{{ price(c.total_spent) }}</td>
+              </tr>
+              <tr v-if="walkIn.visits" class="ps-row--rest">
+                <td>Walk-in (no name)</td>
+                <td class="num">{{ walkIn.visits }}</td>
+                <td class="num">₱{{ price(walkIn.total) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-else class="ps-empty">No customers recorded for this period.</p>
+
+          <table v-if="printPeople.services.length" class="ps-table" style="margin-top: 10px">
+            <thead>
+              <tr><th>Service</th><th class="num">Jobs</th><th class="num">Charged</th><th class="num">Shop kept</th><th class="num">Worker pay</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in printPeople.services" :key="s.name">
+                <td class="ps-strong">{{ s.name }}</td>
+                <td class="num">{{ s.jobs }}</td>
+                <td class="num">₱{{ price(s.charged) }}</td>
+                <td class="num ps-pos">₱{{ price(s.shop_share) }}</td>
+                <td class="num">₱{{ price(s.worker_pay) }}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <table v-if="printPeople.workers.length" class="ps-table" style="margin-top: 10px">
+            <thead>
+              <tr><th>Worker</th><th class="num">Jobs</th><th class="num">Charged</th><th class="num">Shop kept</th><th class="num">Worker pay</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="w in printPeople.workers" :key="w.name">
+                <td class="ps-strong">{{ w.name }}</td>
+                <td class="num">{{ w.jobs }}</td>
+                <td class="num">₱{{ price(w.charged) }}</td>
+                <td class="num ps-pos">₱{{ price(w.shop_share) }}</td>
+                <td class="num">₱{{ price(w.worker_pay) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 06 Inventory -->
         <section class="ps-section ps-section--keep">
-          <h2 class="ps-h2"><span class="ps-num">05</span>Inventory snapshot <small>current stock, not period-based</small></h2>
+          <h2 class="ps-h2"><span class="ps-num">06</span>Inventory snapshot <small>current stock, not period-based</small></h2>
           <p v-if="stockAlert" class="ps-callout ps-callout--alert"><b>Action needed</b> {{ stockAlert }}</p>
           <div class="ps-inv">
             <div
@@ -784,9 +898,9 @@
           </div>
         </section>
 
-        <!-- 06 Notes & sign-off -->
+        <!-- 07 Notes & sign-off -->
         <section class="ps-section ps-section--keep">
-          <h2 class="ps-h2"><span class="ps-num">06</span>Notes &amp; approval</h2>
+          <h2 class="ps-h2"><span class="ps-num">07</span>Notes &amp; approval</h2>
           <ul class="ps-notes">
             <li><b>Sales</b> are the shop's share: customer payments less the worker's pass-through pay on extra services.</li>
             <li><b>Profit</b> uses the price and cost recorded at the time of each sale, plus the shop's share of extra services.</li>
@@ -1837,6 +1951,116 @@ const txCount              = ref(0)
 
 const previousTotal   = ref(null) // null = no comparison available
 const comparisonLabel = ref('')
+
+/* ── People and services (customers · services · workers) ── */
+const topCustomers = ref([])                    // [{ id, name, visits, total_spent, last_visit }]
+const walkIn       = ref({ visits: 0, total: 0 }) // sales with no customer attached
+const topServices  = ref([])                    // [{ name, jobs, charged, shop_share, worker_pay }]
+const topWorkers   = ref([])                    // same shape as services
+const peopleTab    = ref('customers')           // 'customers' | 'services' | 'workers'
+const showAllPeople = ref(false)
+const PEOPLE_PREVIEW = 5
+
+// All rows for the active tab, bar widths relative to the biggest one.
+const peopleAllRows = computed(() => {
+  let rows
+  if (peopleTab.value === 'customers') {
+    const total = num(salesTotal.value)
+    rows = topCustomers.value.map((c, i) => ({
+      key: 'c' + c.id,
+      rank: i + 1,
+      name: c.name,
+      value: c.total_spent,
+      visits: c.visits,
+      last: c.last_visit,
+      avg: c.visits ? c.total_spent / c.visits : 0,
+      share: total ? (c.total_spent / total) * 100 : 0,
+      sub: `${c.visits} ${c.visits === 1 ? 'visit' : 'visits'} · last ${c.last_visit}`,
+    }))
+  } else {
+    const list = peopleTab.value === 'services' ? topServices.value : topWorkers.value
+    const totalCharged = list.reduce((a, s) => a + s.charged, 0)
+    rows = list.map((s, i) => ({
+      key: peopleTab.value + ':' + s.name,
+      rank: i + 1,
+      name: s.name,
+      value: s.charged,
+      jobs: s.jobs,
+      kept: s.shop_share,
+      paid: s.worker_pay,
+      avg: s.jobs ? s.charged / s.jobs : 0,
+      share: totalCharged ? (s.charged / totalCharged) * 100 : 0,
+      sub: `${s.jobs} ${s.jobs === 1 ? 'job' : 'jobs'}`,
+    }))
+  }
+  const max = Math.max(...rows.map((r) => r.value), 1)
+  return rows.map((r) => ({ ...r, pct: (r.value / max) * 100 }))
+})
+const peopleRows = computed(() =>
+  showAllPeople.value ? peopleAllRows.value : peopleAllRows.value.slice(0, PEOPLE_PREVIEW)
+)
+
+// One plain sentence that says what the list means.
+const peopleTakeaway = computed(() => {
+  const rows = peopleAllRows.value
+  if (!rows.length) return ''
+  if (peopleTab.value === 'customers') {
+    const top = topCustomers.value.slice(0, 5).reduce((a, c) => a + c.total_spent, 0)
+    const share = num(salesTotal.value) ? Math.min(100, (top / num(salesTotal.value)) * 100).toFixed(0) : '0'
+    const n = Math.min(5, rows.length)
+    return `Your top ${n} ${n === 1 ? 'customer' : 'customers'} made ${share}% of your sales.`
+  }
+  const first = rows[0]
+  if (peopleTab.value === 'services') return `${first.name} brings in the most: ${peso(first.value)} from ${first.sub}.`
+  return `${first.name} did the most work: ${first.sub}, earning the shop ${peso(first.kept)}.`
+})
+
+// Hover / tap details for one row of the active tab.
+function peopleTip(r) {
+  if (!r) return { title: '' }
+  if (peopleTab.value === 'customers') {
+    return {
+      title: r.name,
+      color: '#EA580C',
+      rows: [
+        { k: 'Rank', v: '#' + r.rank },
+        { k: 'Shop sales', v: peso(r.value) },
+        { k: 'Visits', v: formatNumber(r.visits) },
+        { k: 'Average per visit', v: peso(r.avg) },
+        { k: 'Share of all sales', v: r.share.toFixed(1) + '%' },
+        { k: 'Last visit', v: r.last },
+      ],
+    }
+  }
+  const isService = peopleTab.value === 'services'
+  return {
+    title: r.name,
+    rows: [
+      { k: 'Rank', v: '#' + r.rank },
+      { k: 'Jobs', v: formatNumber(r.jobs) },
+      { k: 'Charged to customers', v: peso(r.value) },
+      { k: 'Shop kept', v: peso(r.kept), tone: 'good' },
+      { k: isService ? 'Paid to workers' : 'Worker pay', v: peso(r.paid) },
+      { k: 'Average per job', v: peso(r.avg) },
+      { k: isService ? 'Share of service income' : 'Share of all jobs', v: r.share.toFixed(1) + '%' },
+    ],
+    note: 'Worker pay is passed on to the worker, so it is not shop income.',
+  }
+}
+
+function setPeopleTab(tab) {
+  if (peopleTab.value === tab) return
+  peopleTab.value = tab
+  showAllPeople.value = false
+  animateBarsIn()
+}
+
+// Top 10 of each, used by the printout.
+const printPeople = computed(() => ({
+  customers: topCustomers.value.slice(0, 10),
+  services:  topServices.value.slice(0, 10),
+  workers:   topWorkers.value.slice(0, 10),
+}))
 
 // Animated "counting" numbers for the summary cards.
 const animated = reactive({ sales: 0, profit: 0, items: 0, tx: 0 })
@@ -2916,16 +3140,15 @@ function invTip(box) {
      { mode: 'range', start: 'YYYY-MM-DD', end: 'YYYY-MM-DD' }
    (both inclusive, up to 366 days) and expects EXACTLY the same response
    as week mode: monthly_sales / monthly_profit with one row per day
-   ('YYYY-MM-DD'). Backend tip: handle 'range' with the same code path
-   as 'week' (they only differ in how start / end are chosen).
+   ('YYYY-MM-DD').
 
    A "range of days / weeks / months" in the UI is still just this one
    'range' request: weeks start on a Sunday and end on a Saturday, months start
    on the 1st and end on the last day, and the end never goes past today.
-   No backend change is needed for the One / Range toggle.
 
    monthly_sales rows also carry `transactions`; top_selling rows carry
-   `total_profit`; the payload carries `service_profit`.
+   `total_profit`; the payload carries `service_profit`, and the people
+   lists: top_customers, walk_in, top_services, top_workers.
 ════════════════════════════════════════════════════════════ */
 // Guards against out-of-order responses when the person clicks quickly.
 let requestSeq = 0
@@ -2936,6 +3159,19 @@ function yearsOf(start, end) {
   const a = Number(start.slice(0, 4))
   const b = Number(end.slice(0, 4))
   return Array.from({ length: Math.max(b - a + 1, 1) }, (_, i) => a + i)
+}
+
+// Merges per-year lists into one: rows with the same key are added together.
+function mergeRows(lists, keyOf, sumFields) {
+  const map = new Map()
+  lists.forEach((list) => (list ?? []).forEach((r) => {
+    const k = keyOf(r)
+    const cur = map.get(k)
+    if (!cur) { map.set(k, { ...r }); return }
+    sumFields.forEach((f) => { cur[f] = round2(num(cur[f]) + num(r[f])) })
+    if (r.last_visit) cur.last_visit = r.last_visit // years run oldest → newest
+  }))
+  return [...map.values()]
 }
 
 function mergeYearReports(list) {
@@ -2957,6 +3193,7 @@ function mergeYearReports(list) {
     })
   })
 
+  const serviceFields = ['jobs', 'charged', 'shop_share', 'worker_pay']
   const latest = list[list.length - 1] ?? {}
   return {
     sales_activity: [
@@ -2972,6 +3209,18 @@ function mergeYearReports(list) {
     monthly_total: list.reduce((a, d) => a + num(d?.monthly_total), 0),
     service_sales: hasService ? list.reduce((a, d) => a + num(d?.service_sales), 0) : null,
     service_profit: list.reduce((a, d) => a + num(d?.service_profit), 0),
+
+    // People and services
+    top_customers: mergeRows(list.map((d) => d?.top_customers), (r) => r.id, ['total_spent', 'visits'])
+      .sort((a, b) => b.total_spent - a.total_spent),
+    walk_in: {
+      visits: list.reduce((a, d) => a + num(d?.walk_in?.visits), 0),
+      total:  list.reduce((a, d) => a + num(d?.walk_in?.total), 0),
+    },
+    top_services: mergeRows(list.map((d) => d?.top_services), (r) => String(r.name).toLowerCase(), serviceFields)
+      .sort((a, b) => b.charged - a.charged),
+    top_workers: mergeRows(list.map((d) => d?.top_workers), (r) => String(r.name).toLowerCase(), serviceFields)
+      .sort((a, b) => b.jobs - a.jobs),
   }
 }
 
@@ -3029,6 +3278,13 @@ async function loadReports() {
     serviceSales.value         = d.service_sales === undefined || d.service_sales === null ? null : num(d.service_sales)
     serviceProfit.value        = num(d.service_profit)
     periodLabel.value          = d.selected_period?.label ?? label
+
+    // People and services
+    topCustomers.value = d.top_customers ?? []
+    walkIn.value       = d.walk_in ?? { visits: 0, total: 0 }
+    topServices.value  = d.top_services ?? []
+    topWorkers.value   = d.top_workers ?? []
+    showAllPeople.value = false
 
     previousTotal.value   = prev ? prev.total : null
     comparisonLabel.value = prev ? prev.label : ''
@@ -3134,6 +3390,26 @@ function buildReportText() {
     L.push('  No sales recorded for this period.')
   }
 
+  /* Customers */
+  L.push(...section('Customers (top 10)'))
+  if (topCustomers.value.length) {
+    topCustomers.value.slice(0, 10).forEach((c, i) =>
+      L.push(`  ${String(i + 1).padStart(3)}  ${clip(c.name, 28).padEnd(28)}  ${peso(c.total_spent).padStart(14)}  ${c.visits} ${c.visits === 1 ? 'visit' : 'visits'}`))
+  } else {
+    L.push('  No customers recorded for this period.')
+  }
+  if (walkIn.value.visits) {
+    L.push(`       Walk-in sales: ${walkIn.value.visits} ${walkIn.value.visits === 1 ? 'sale' : 'sales'}, ${peso(walkIn.value.total)}`)
+  }
+
+  /* Services and workers */
+  for (const [title, list] of [['Services', topServices.value], ['Workers', topWorkers.value]]) {
+    L.push(...section(`${title} (top 10)`))
+    if (!list.length) { L.push('  Nothing recorded for this period.'); continue }
+    list.slice(0, 10).forEach((s, i) =>
+      L.push(`  ${String(i + 1).padStart(3)}  ${clip(s.name, 24).padEnd(24)}  ${String(s.jobs).padStart(3)} ${s.jobs === 1 ? 'job ' : 'jobs'}  charged ${peso(s.charged)}  shop ${peso(s.shop_share)}  worker ${peso(s.worker_pay)}`))
+  }
+
   /* Inventory */
   L.push(...section('Inventory snapshot (current stock)'))
   inventorySummary.value.forEach((item) => {
@@ -3217,6 +3493,20 @@ function buildReportCSV() {
   if (chartRows.value.length) {
     rows.push(['TOTAL', round2(salesTotal.value), round2(profitTotal.value), Math.round(txCount.value), Number(profitMarginPct.value), 100])
   }
+
+  /* Customers, services, workers (all rows the page received) */
+  head('Customers')
+  rows.push(['Customer', 'Visits', 'Shop sales (PHP)', 'Last visit'])
+  topCustomers.value.forEach((c) => rows.push([c.name, c.visits, round2(c.total_spent), c.last_visit]))
+  rows.push(['Walk-in (no name)', walkIn.value.visits, round2(walkIn.value.total), ''])
+
+  head('Services')
+  rows.push(['Service', 'Jobs', 'Charged (PHP)', 'Shop share (PHP)', 'Worker pay (PHP)'])
+  topServices.value.forEach((s) => rows.push([s.name, s.jobs, round2(s.charged), round2(s.shop_share), round2(s.worker_pay)]))
+
+  head('Workers')
+  rows.push(['Worker', 'Jobs', 'Charged (PHP)', 'Shop share (PHP)', 'Worker pay (PHP)'])
+  topWorkers.value.forEach((w) => rows.push([w.name, w.jobs, round2(w.charged), round2(w.shop_share), round2(w.worker_pay)]))
 
   /* Inventory */
   head('Inventory snapshot (current stock)')
@@ -3583,8 +3873,12 @@ onBeforeUnmount(() => {
 <!-- ══════════════════════════════════════════════════════
      SCOPED styles — component layout only.
 
+     The card system (surface, border, radius, shadow, header icon chips,
+     KPI tiles, segmented controls, heatmap, tooltip) mirrors the Home
+     dashboard so both pages look like one product.
+
      Breakpoints used below:
-       ≥1500px  large screens (roomier gaps and cards)
+       ≥1500px  large screens (roomier side padding)
        ≤1100px  tablet landscape (summary → 2 cols, inventory under the mix, tighter shell bleed)
        ≤860px   tablet portrait (heatmap detail goes under the heatmap)
        ≤700px   phone (compact sticky bar, bottom-sheet picker, stacked cards, edge-to-edge layout)
@@ -3603,16 +3897,18 @@ onBeforeUnmount(() => {
   --rp-text-secondary: var(--c-text-secondary);
   --rp-text-muted:     var(--c-text-muted);
   --rp-text-faint:     var(--c-text-faint);
-  --rp-accent:         var(--c-accent);
-  --rp-accent-soft:    var(--c-accent-soft);
-  --rp-accent-border:  var(--c-accent-border);
-  --rp-shadow:         var(--c-shadow-sm);
-  --rp-shadow-lg:      var(--c-shadow-md);
+  /* Brand orange from Layout.vue: same accent the Home page uses */
+  --rp-accent:         var(--brand, var(--c-accent));
+  --rp-accent-soft:    var(--brand-soft, var(--c-accent-soft));
+  --rp-accent-border:  var(--brand-border, var(--c-accent-border));
+  /* Same card shadows as Home */
+  --rp-shadow:         0 1px 2px rgba(28,18,10,.04), 0 8px 24px -14px rgba(28,18,10,.14);
+  --rp-shadow-lg:      0 2px 4px rgba(28,18,10,.05), 0 16px 36px -16px rgba(28,18,10,.22);
 
   --rp-green:       #10b981;
   --rp-green-soft:  rgba(16,185,129,0.12);
   --rp-blue:        #3b82f6;
-  --rp-violet:      #6366f1;
+  --rp-violet:      #8b5cf6;
   --rp-red:         #f43f5e;
   --rp-red-soft:    rgba(244,63,94,0.12);
   --rp-amber:       #f59e0b;
@@ -3620,12 +3916,12 @@ onBeforeUnmount(() => {
 
   --rp-green-icon:  #D1FAE5;
   --rp-blue-icon:   #DBEAFE;
-  --rp-violet-icon: #E0E7FF;
+  --rp-violet-icon: #EDE9FE;
   --rp-red-icon:    #FFE4E6;
   --rp-amber-icon:  #FEF3C7;
 
   --rp-ease: cubic-bezier(.16, 1, .3, 1);
-  --radius: 16px;
+  --radius: 14px;
 
   /* ── SPACE TUNING (same values as the Home page) ───────────
      The app shell (Layout.vue) adds its own padding around every page.
@@ -3640,7 +3936,7 @@ onBeforeUnmount(() => {
      stretch the page and a strip on the right is left empty. */
   --bleed-x: 30px;
   --bleed-y: 26px;
-  --rp-gap: 16px;
+  --rp-gap: 12px;
   --rp-pad-x: 24px;
 
   min-height: 100%;
@@ -3650,6 +3946,7 @@ onBeforeUnmount(() => {
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--rp-gap);
   transition: background-color 0.22s ease;
+  -webkit-font-smoothing: antialiased;
   /* `clip` (not `hidden`) so nothing can cause sideways scroll on phones
      WITHOUT breaking the sticky period bar. */
   overflow-x: clip;
@@ -3659,12 +3956,14 @@ onBeforeUnmount(() => {
 html[data-theme="dark"] .reports {
   --rp-green-icon:  rgba(16,185,129,0.18);
   --rp-blue-icon:   rgba(59,130,246,0.18);
-  --rp-violet-icon: rgba(99,102,241,0.18);
+  --rp-violet-icon: rgba(139,92,246,0.2);
   --rp-red-icon:    rgba(244,63,94,0.18);
   --rp-amber-icon:  rgba(245,158,11,0.18);
   --rp-green-soft:  rgba(16,185,129,0.16);
   --rp-red-soft:    rgba(244,63,94,0.16);
   --rp-amber-soft:  rgba(245,158,11,0.16);
+  --rp-shadow:      0 1px 2px rgba(0,0,0,.3), 0 12px 32px -14px rgba(0,0,0,.55);
+  --rp-shadow-lg:   0 2px 4px rgba(0,0,0,.35), 0 20px 44px -16px rgba(0,0,0,.7);
 }
 
 /* Visible keyboard focus everywhere */
@@ -3680,16 +3979,22 @@ html[data-theme="dark"] .reports {
 /* Print sheet — hidden on screen */
 .print-sheet { display: none; }
 
-/* ── PAGE HEADER ── */
-.page-header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+/* ── PAGE HEADER (same orange heading treatment as the Home greeting) ── */
+.page-header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 2px 2px 0; }
 .page-heading { min-width: 0; }
-.page-title  { font-size: 26px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.03em; margin: 0; }
-.page-sub    { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--rp-text-secondary); }
+.page-title {
+  margin: 0;
+  font-size: clamp(19px, 2.1vw, 25px);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+  color: #000000;
+}
 .page-updated { display: none; margin: 4px 0 0; font-size: 11.5px; font-weight: 600; color: var(--rp-text-muted); }
-.chip { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 20px; white-space: nowrap; }
-.chip--live { color: var(--rp-green); background: var(--rp-green-soft); }
+.chip { font-size: 10.5px; font-weight: 700; letter-spacing: .02em; padding: 2px 10px; border-radius: 20px; white-space: nowrap; }
+.chip--live { color: var(--rp-green); background: var(--rp-green-soft); border: 1px solid rgba(16,185,129,.28); }
 .chip--muted { color: var(--rp-text-secondary); background: var(--rp-surface-raised); border: 1px solid var(--rp-border); }
-.chip--accent { color: var(--rp-accent); background: var(--rp-accent-soft); border: 1px solid var(--rp-accent-border); font-size: 10.5px; padding: 2px 10px; }
+.chip--accent { color: var(--rp-accent); background: var(--rp-accent-soft); border: 1px solid var(--rp-accent-border); }
 
 /* ── EXPORT BUTTONS ── */
 .report-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
@@ -3708,7 +4013,7 @@ html[data-theme="dark"] .reports {
 .rt-btn:hover:not(:disabled) { background: var(--rp-surface-raised); border-color: var(--rp-accent-border); color: var(--rp-text-primary); }
 .rt-btn:disabled { opacity: .6; cursor: default; }
 .rt-btn--primary { background: var(--rp-accent); border-color: var(--rp-accent); color: #fff; }
-.rt-btn--primary:hover:not(:disabled) { background: #FB923C; border-color: #FB923C; color: #fff; }
+.rt-btn--primary:hover:not(:disabled) { background: var(--rp-accent); border-color: var(--rp-accent); color: #fff; filter: brightness(1.08); }
 
 /* ── PERIOD BAR (sticky at the very top while scrolling) ──
    The soft halo (first box-shadow) is the page colour, so content scrolling
@@ -3719,7 +4024,7 @@ html[data-theme="dark"] .reports {
   padding: 10px 12px;
   background: var(--rp-surface);
   border: 1px solid var(--rp-border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   box-shadow: 0 0 0 8px var(--rp-bg), var(--rp-shadow);
 }
 .period-nav { display: flex; align-items: center; gap: 6px; }
@@ -3728,6 +4033,7 @@ html[data-theme="dark"] .reports {
 .period-status-text { font-size: 12px; font-weight: 600; color: var(--rp-text-muted); white-space: nowrap; }
 .period-status-text--busy { color: var(--rp-accent); }
 
+/* ── segmented control (same as Home) ── */
 .seg {
   display: inline-flex; gap: 2px; padding: 3px;
   background: var(--rp-surface-sunken);
@@ -3736,15 +4042,15 @@ html[data-theme="dark"] .reports {
 }
 .seg-btn {
   border: none; background: transparent; cursor: pointer;
-  font-family: inherit; font-size: 12.5px; font-weight: 600;
+  font-family: inherit; font-size: 12px; font-weight: 600;
   color: var(--rp-text-muted);
-  padding: 7px 14px; border-radius: 8px; white-space: nowrap;
-  transition: background-color .16s ease, color .16s ease;
+  padding: 6px 12px; border-radius: 8px; white-space: nowrap;
+  transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
 }
 .seg-btn:hover:not(.seg-btn--active):not(:disabled) { color: var(--rp-text-primary); }
-.seg-btn--active { background: var(--rp-accent); color: #fff; }
+.seg-btn--active { background: var(--rp-accent); color: #fff; box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--rp-accent) 60%, transparent); }
 .seg-btn:disabled { opacity: .4; cursor: not-allowed; }
-.seg--sm .seg-btn { padding: 5px 12px; font-size: 12px; }
+.seg--sm .seg-btn { padding: 5px 11px; font-size: 11.5px; }
 
 .icon-btn {
   width: 36px; height: 36px; border-radius: 10px; cursor: pointer; flex-shrink: 0;
@@ -3887,8 +4193,9 @@ html[data-theme="dark"] .reports {
 
 .link-btn {
   border: none; background: transparent; cursor: pointer;
-  font-family: inherit; font-size: 13px; font-weight: 700;
-  color: var(--rp-accent); padding: 6px 8px; border-radius: 8px;
+  font-family: inherit; font-size: 12.5px; font-weight: 700;
+  color: var(--rp-accent); padding: 5px 9px; border-radius: 8px;
+  transition: background-color .15s ease;
 }
 .link-btn:hover { background: var(--rp-accent-soft); }
 .link-btn--block { display: block; width: 100%; margin-top: 12px; text-align: center; }
@@ -3904,35 +4211,39 @@ html[data-theme="dark"] .reports {
 .notice span { flex: 1; min-width: 200px; }
 
 /* ── BODY ── */
-.report-body { display: flex; flex-direction: column; gap: var(--rp-gap); transition: opacity .15s ease; min-width: 0; }
-.report-body.is-loading { opacity: .55; pointer-events: none; }
+.report-body { display: flex; flex-direction: column; gap: var(--rp-gap); transition: opacity .2s ease; min-width: 0; }
+.report-body.is-loading { opacity: .7; pointer-events: none; }
 
-.section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.section-title { font-size: 17px; font-weight: 700; color: var(--rp-text-primary); margin: 0; letter-spacing: -.01em; }
+.section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.section-title { font-size: 14.5px; font-weight: 700; color: var(--rp-text-primary); margin: 0; letter-spacing: -.015em; }
 
 /* ── SUMMARY ──
    4-column grid: the hero card spans 2 columns × 2 rows on the left and the
-   four KPI cards tile 2 × 2 beside it. Every card is a size container so the
-   numbers scale with their card and always stay on ONE line. */
-.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+   four KPI cards tile 2 × 2 beside it. The KPI cards use the same tinted
+   gradient + icon chip as the Home dashboard. Every card is a size container so
+   the numbers scale with their card and always stay on ONE line. */
+.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--rp-gap); }
 
 .stat {
-  display: flex; align-items: center; gap: 14px;
-  background: var(--rp-surface);
-  border: 1px solid var(--rp-border);
+  --k: var(--rp-accent); --k-soft: var(--rp-accent-soft);
+  display: flex; align-items: center; gap: 12px;
+  background: linear-gradient(135deg, var(--k-soft), transparent 75%), var(--rp-surface);
+  border: 1px solid color-mix(in srgb, var(--k) 24%, var(--rp-border));
   border-radius: var(--radius);
   box-shadow: var(--rp-shadow);
-  padding: 18px 20px;
+  padding: 12px 14px;
   min-width: 0;
-  transition: border-color .2s ease;
+  transition: box-shadow .25s var(--rp-ease), border-color .25s ease;
 }
+.stat--orange { --k: #fb923c; --k-soft: rgba(251,146,60,.14); }
+.stat--blue   { --k: #3b82f6; --k-soft: rgba(59,130,246,.12); }
+.stat--violet { --k: #8b5cf6; --k-soft: rgba(139,92,246,.13); }
+.stat--green  { --k: #10b981; --k-soft: rgba(16,185,129,.12); }
 .stat--tip { cursor: default; }
 .stat--hero {
   grid-column: span 2; grid-row: span 2;
-  flex-direction: column; align-items: stretch; justify-content: space-between; gap: 20px;
-  background: var(--rp-accent-soft);
-  border-color: var(--rp-accent-border);
-  padding: 22px 24px;
+  flex-direction: column; align-items: stretch; justify-content: space-between; gap: 18px;
+  padding: 18px 20px;
 }
 .hero-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
 .hero-col  { display: flex; flex-direction: column; gap: 6px; min-width: 0; container-type: inline-size; }
@@ -3941,15 +4252,14 @@ html[data-theme="dark"] .reports {
 
 .stat-icon {
   width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center; font-size: 16px;
+  display: flex; align-items: center; justify-content: center; font-size: 17px;
+  color: var(--k);
+  background: color-mix(in srgb, var(--k) 16%, var(--rp-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 22%, transparent);
 }
-.stat-icon--orange { background: var(--rp-accent-soft); color: var(--rp-accent); }
-.stat-icon--blue   { background: var(--rp-blue-icon);   color: var(--rp-blue); }
-.stat-icon--violet { background: var(--rp-violet-icon); color: var(--rp-violet); }
-.stat-icon--green  { background: var(--rp-green-icon);  color: var(--rp-green); }
 
 .stat-body  { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; container-type: inline-size; }
-.stat-label { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--rp-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-label { margin: 0; font-size: 12px; font-weight: 600; color: var(--rp-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* One line, always. The font scales with the card width (cqw) and any
    extreme overflow falls back to an ellipsis (full value shows in the tooltip). */
@@ -3959,45 +4269,56 @@ html[data-theme="dark"] .reports {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.stat-body .stat-value { font-size: clamp(17px, 10cqw, 24px); }
+.stat-body .stat-value { font-size: clamp(17px, 10cqw, 22px); }
 .stat-value--text { font-size: 17px; letter-spacing: -.015em; }
 .stat-body .stat-value--text { font-size: clamp(15px, 7.5cqw, 19px); }
-.hero-col .stat-value--xl { font-size: clamp(20px, 10.5cqw, 36px); color: var(--rp-accent); }
+.hero-col .stat-value--xl { font-size: clamp(20px, 10.5cqw, 34px); color: var(--rp-accent); }
 .hero-col .stat-value--green { color: var(--rp-green); }
-.stat-sub  { margin: 0; font-size: 12px; color: var(--rp-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-sub  { margin: 0; font-size: 11px; color: var(--rp-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-note { margin: 0; font-size: 12px; color: var(--rp-text-muted); }
 
-.trend-line { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 12.5px; color: var(--rp-text-secondary); font-weight: 600; flex-wrap: wrap; }
+.trend-line { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 12.5px; color: var(--rp-text-muted); font-weight: 600; flex-wrap: wrap; }
 .trend-badge {
-  font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 20px;
+  font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 20px;
   display: inline-flex; align-items: center; gap: 4px; cursor: default;
 }
-.trend-badge i { font-size: 10px; }
+.trend-badge i { font-size: 9.5px; }
 .trend-badge.up   { color: var(--rp-green); background: var(--rp-green-soft); }
 .trend-badge.down { color: var(--rp-red);   background: var(--rp-red-soft); }
 .trend-badge.flat { color: var(--rp-text-muted); background: var(--rp-surface-raised); }
 
-.margin-meter { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--rp-accent-border); }
-.margin-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--rp-text-muted); }
+.margin-meter { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--rp-accent-border); }
+.margin-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--rp-text-secondary); }
 .margin-head strong { font-size: 14px; font-weight: 800; color: var(--rp-text-primary); font-variant-numeric: tabular-nums; }
 /* Progress tracks are the hover / tap target: soft ring on hover, normal cursor */
 .margin-track, .coverage-track { position: relative; cursor: default; transition: box-shadow .2s ease; }
-.margin-track { height: 8px; border-radius: 8px; background: var(--rp-surface-sunken); overflow: hidden; }
-.margin-fill { height: 100%; border-radius: 8px; background: var(--rp-green); transition: width .7s cubic-bezier(.16, 1, .3, 1); }
+.margin-track { height: 8px; border-radius: 8px; background: var(--rp-surface-sunken); box-shadow: inset 0 1px 2px rgba(28,18,10,.08); overflow: hidden; }
+.margin-fill { height: 100%; border-radius: 8px; background: linear-gradient(90deg, #059669, var(--rp-green)); transition: width 1.1s var(--rp-ease); }
 
-/* ── CARDS ── */
+/* ── CARDS (same as Home: 14px radius, soft shadow, icon chip in the header) ── */
 .card {
+  position: relative;
   background: var(--rp-surface);
   border: 1px solid var(--rp-border);
   border-radius: var(--radius);
   box-shadow: var(--rp-shadow);
-  padding: 22px 24px 20px;
+  padding: 14px 16px;
   min-width: 0;
+  transition: box-shadow .25s var(--rp-ease), border-color .25s ease;
 }
-.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.card-head > div:first-child { min-width: 0; flex: 1 1 220px; }
-.card-title { font-size: 16px; font-weight: 700; color: var(--rp-text-primary); margin: 0; letter-spacing: -.01em; }
-.card-sub   { margin: 4px 0 0; font-size: 12.5px; color: var(--rp-text-muted); line-height: 1.45; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.card-head-l { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 220px; }
+.card-head-l > div { min-width: 0; }
+.card-icon {
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 13px;
+  color: var(--rp-accent); background: var(--rp-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--rp-accent-border);
+}
+.card-icon--violet { color: var(--rp-violet); background: rgba(139,92,246,.12); box-shadow: inset 0 0 0 1px rgba(139,92,246,.24); }
+.card-icon--amber  { color: #ca8a04;          background: rgba(234,179,8,.15);  box-shadow: inset 0 0 0 1px rgba(234,179,8,.3); }
+.card-title { font-size: 14.5px; font-weight: 700; color: var(--rp-text-primary); margin: 0; letter-spacing: -.015em; }
+.card-sub   { margin: 2px 0 0; font-size: 12px; color: var(--rp-text-muted); line-height: 1.45; }
 
 /* Show the right interaction hint for the device */
 .hint-touch { display: none; }
@@ -4033,29 +4354,29 @@ html[data-theme="dark"] .reports {
 .chart-empty i { font-size: 22px; color: var(--rp-text-faint); }
 
 /* ── HEATMAP (busiest days / months) ── */
-.heat-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.heat-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 
-.heat { --lv: 234,88,12; display: grid; gap: 6px; min-width: 0; }
+.heat { --lv: 249,115,22; display: grid; gap: 5px; min-width: 0; }
 /* Transactions view is blue so it reads as a different measure from sales (orange) */
 .heat--tx { --lv: 59,130,246; }
 .heat--month, .heat--day { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .heat--year { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .heat--hour { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 
-.heat-dow { text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--rp-text-faint); padding-bottom: 4px; }
+.heat-dow { text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--rp-text-faint); padding-bottom: 2px; }
 
 .heat-cell {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   min-width: 0; padding: 4px 2px;
-  border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+  border: 1px solid transparent; border-radius: 8px; cursor: pointer;
   font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
   color: var(--rp-text-secondary);
   transition: transform .15s var(--rp-ease), border-color .15s ease, box-shadow .15s ease, background-color .3s ease;
 }
-.heat--month .heat-cell { aspect-ratio: 1.4; }
-.heat--day .heat-cell   { min-height: 96px; gap: 3px; }
-.heat--year .heat-cell  { min-height: 70px; gap: 3px; }
-.heat--hour .heat-cell  { min-height: 62px; gap: 3px; }
+.heat--month .heat-cell { aspect-ratio: 1.6; }
+.heat--day .heat-cell   { min-height: 92px; gap: 3px; }
+.heat--year .heat-cell  { min-height: 66px; gap: 3px; }
+.heat--hour .heat-cell  { min-height: 58px; gap: 3px; }
 .heat-cell:disabled { cursor: default; opacity: .35; }
 .heat-cell--today { border-color: var(--rp-text-secondary); }
 .heat-cell--sel { border-color: rgb(var(--lv)); box-shadow: 0 0 0 3px rgba(var(--lv), .28); color: var(--rp-text-primary); }
@@ -4068,7 +4389,7 @@ html[data-theme="dark"] .reports {
 /* Range of several years: 6 months per row */
 .heat--year.heat--dense { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .heat--year.heat--dense .heat-cell { min-height: 54px; }
-.heat--month.heat--dense .heat-cell { aspect-ratio: 1.9; border-radius: 8px; font-size: 11px; }
+.heat--month.heat--dense .heat-cell { aspect-ratio: 1.9; border-radius: 7px; font-size: 11px; }
 .hc-mon { font-size: 8.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; line-height: 1; opacity: .85; }
 
 .hc-dow   { font-size: 11px; font-weight: 600; letter-spacing: .03em; opacity: .85; }
@@ -4077,142 +4398,162 @@ html[data-theme="dark"] .reports {
 .hc-hour  { font-size: 12px; font-weight: 700; letter-spacing: -.01em; }
 .hc-amt   { font-size: 11px; font-weight: 600; opacity: .9; white-space: nowrap; }
 
+/* Same shading ramp as the Home heatmap */
 .lv0 { background: var(--rp-surface-sunken); }
-.lv1 { background: rgba(var(--lv), .16); }
-.lv2 { background: rgba(var(--lv), .34); }
-.lv3 { background: rgba(var(--lv), .58); color: var(--rp-text-primary); }
-.lv4 { background: rgba(var(--lv), .88); color: #fff; }
+.lv1 { background: rgba(var(--lv), .14); }
+.lv2 { background: rgba(var(--lv), .28); }
+.lv3 { background: rgba(var(--lv), .48); color: var(--rp-text-primary); }
+.lv4 { background: rgba(var(--lv), .72); color: var(--rp-text-primary); }
 
 .heat-scale { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; font-size: 11px; color: var(--rp-text-muted); }
 .heat-scale i { width: 14px; height: 14px; border-radius: 4px; display: block; }
 .heat-scale span:first-child { margin-right: 3px; }
 .heat-scale span:last-child { margin-left: 3px; }
 
-.heat-day { padding: 16px; background: var(--rp-surface-raised); border: 1px solid var(--rp-border); border-radius: 16px; min-width: 0; }
+.heat-day { padding: 12px 14px; background: var(--rp-surface-raised); border: 1px solid var(--rp-border); border-radius: var(--radius); min-width: 0; }
 .heat-day-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 28px; }
 .heat-day-title { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--rp-text-primary); }
-.heat-day-head .link-btn { margin-left: auto; font-size: 12.5px; }
-.heat-day-value { margin: 6px 0 12px; font-size: 24px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.heat-day-head .link-btn { margin-left: auto; }
+.heat-day-value { margin: 4px 0 8px; font-size: 20px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .heat-muted { margin: 0; font-size: 12.5px; color: var(--rp-text-muted); }
 
 .split-bar { display: flex; gap: 3px; height: 10px; border-radius: 10px; overflow: hidden; }
 .split-seg { display: block; height: 100%; cursor: default; transition: width 1s var(--rp-ease), filter .2s ease; }
 .split-seg--profit { background: linear-gradient(90deg, #059669, var(--rp-green)); border-radius: 10px 3px 3px 10px; }
-.split-seg--cost { background: linear-gradient(90deg, var(--rp-accent), #FB923C); border-radius: 3px 10px 10px 3px; }
+.split-seg--cost { background: linear-gradient(90deg, #ca8a04, #facc15); border-radius: 3px 10px 10px 3px; }
 .split-legend { display: flex; gap: 16px; margin-top: 9px; font-size: 11.5px; color: var(--rp-text-muted); flex-wrap: wrap; }
 .split-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sl { width: 8px; height: 8px; border-radius: 50%; display: block; }
 .sl--profit { background: var(--rp-green); }
-.sl--cost { background: var(--rp-accent); }
+.sl--cost { background: #eab308; }
 
-.facts { margin: 12px 0 0; border-top: 1px solid var(--rp-border); }
-.facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rp-border); }
+.facts { margin: 8px 0 0; border-top: 1px solid var(--rp-border); }
+.facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--rp-border); }
 .facts > div:last-child { border-bottom: none; padding-bottom: 0; }
 .facts dt { font-size: 12px; color: var(--rp-text-muted); }
 .facts dd { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--rp-text-primary); font-variant-numeric: tabular-nums; text-align: right; }
 .facts dd.pos { color: var(--rp-green); }
 .facts dd.neg { color: var(--rp-red); }
 
-.heat-note { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 12.5px; color: var(--rp-text-muted); }
+.heat-note { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 12.5px; color: var(--rp-text-muted); }
 .heat-note--warn { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; color: var(--rp-amber); background: var(--rp-amber-soft); font-weight: 600; }
 
 /* ── WHERE SALES COME FROM + INVENTORY ── */
 .content-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--rp-gap); align-items: start; }
 
-.mix { container-type: inline-size; display: flex; flex-direction: column; gap: 18px; }
-.mix-insight { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--rp-accent-soft); border: 1px solid var(--rp-accent-border); font-size: 12.5px; line-height: 1.55; color: var(--rp-text-secondary); }
-.mix-insight i { margin-top: 2px; font-size: 12px; color: var(--rp-accent); }
+.mix { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; }
+.mix-insight { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--rp-accent-soft); border: 1px solid var(--rp-accent-border); font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--rp-text-secondary); }
+.mix-insight i { margin-top: 3px; font-size: 12px; color: var(--rp-accent); }
 .mix-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
 @container (max-width: 520px) { .mix-body { grid-template-columns: minmax(0, 1fr); } .donut { margin: 0 auto; position: relative; top: auto; width: min(240px, 100%); } }
 
 .donut { position: sticky; top: 16px; width: 200px; max-width: 100%; aspect-ratio: 1; }
-.donut svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 14px rgba(16,24,40,.12)); }
+.donut svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .donut-track { fill: none; stroke: var(--rp-surface-sunken); stroke-width: 22; }
 .donut-seg { fill: none; stroke-width: 22; stroke-linecap: butt; cursor: pointer; outline: none; transition: stroke-dasharray 1s var(--rp-ease), stroke-width .2s ease, opacity .2s ease; }
 .donut-seg:focus-visible { stroke-width: 28; }
 .donut-seg.is-on { stroke-width: 28; }
 .donut-seg.is-dim { opacity: .28; }
 .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 46px; text-align: center; pointer-events: none; }
-.donut-center strong { font-size: 22px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.donut-center strong { font-size: 20px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .dc-name { max-width: 100%; font-size: 12px; font-weight: 600; color: var(--rp-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dc-sub { font-size: 11px; color: var(--rp-text-muted); line-height: 1.3; }
 
-.mix-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mix-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mix-list--all { max-height: 460px; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.mix-list li { border: 1px solid transparent; border-radius: 12px; transition: background-color .2s ease, border-color .2s ease; }
+.mix-list li { border: 1px solid transparent; border-radius: 10px; transition: background-color .2s ease, border-color .2s ease; }
 .mix-list li.mix-item--sel { background: var(--rp-accent-soft); border-color: var(--rp-accent-border); }
-.mix-row { display: flex; flex-direction: column; gap: 9px; width: 100%; padding: 11px 13px; border: none; border-radius: 12px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color .2s ease; }
+.mix-row { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 8px 10px; border: none; border-radius: 10px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color .2s ease; }
 .mix-row:hover { background: var(--rp-surface-raised); }
 .mix-row--on { background: var(--rp-surface-raised); }
 .mix-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.mix-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 3px var(--rp-surface); }
-.mix-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--rp-text-primary); overflow-wrap: anywhere; }
-.mix-amt { font-size: 12.5px; color: var(--rp-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mix-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.mix-name { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--rp-text-primary); overflow-wrap: anywhere; }
+.mix-amt { font-size: 12px; color: var(--rp-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mix-pct { width: 48px; text-align: right; font-size: 12.5px; font-weight: 700; color: var(--rp-text-secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .mix-bar { display: block; height: 6px; border-radius: 6px; background: var(--rp-surface-sunken); overflow: hidden; }
-.mix-bar-fill { display: block; height: 100%; width: 0; border-radius: 6px; transition: width 1s var(--rp-ease); }
-.mix-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; margin: 0; padding: 2px 13px 13px 33px; }
+.mix-bar-fill { display: block; height: 100%; width: 0; border-radius: 6px; transition: width 1.1s var(--rp-ease); }
+.mix-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; margin: 0; padding: 2px 12px 12px 30px; }
 .mix-detail dt { font-size: 11.5px; color: var(--rp-text-muted); }
 .mix-detail dd { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--rp-text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .empty {
-  margin: 0; padding: 32px 12px;
+  margin: 0; padding: 28px 12px;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   text-align: center; font-size: 13px; color: var(--rp-text-muted);
 }
 .empty i { font-size: 22px; color: var(--rp-text-faint); }
 
 /* Inventory */
-.inv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.inv-row { border-bottom: 1px solid var(--rp-border); }
-.inv-row:last-child { border-bottom: none; }
+.inv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.inv-row { border-radius: 10px; }
 .inv-link {
   display: flex; align-items: center; gap: 12px;
-  padding: 12px 6px; margin: 0 -6px; border-radius: 10px;
+  padding: 7px 8px; border-radius: 10px;
+  border: 1px solid transparent;
   color: inherit; text-decoration: none;
-  transition: background-color .15s ease;
+  transition: background-color .15s ease, border-color .15s ease;
 }
 a.inv-link { cursor: pointer; }
-a.inv-link:hover { background: var(--rp-surface-raised); }
+a.inv-link:hover { background: var(--rp-surface-raised); border-color: var(--rp-border); }
 .inv-icon {
-  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; font-size: 13px;
   background: var(--rp-violet-icon); color: var(--rp-violet);
 }
 .inv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.inv-label { font-size: 13.5px; font-weight: 600; color: var(--rp-text-secondary); }
-.inv-hint { font-size: 11.5px; font-weight: 600; color: var(--rp-text-muted); }
-.inv-value { font-size: 17px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.inv-label { font-size: 12.5px; font-weight: 600; color: var(--rp-text-primary); }
+.inv-hint { font-size: 11px; font-weight: 500; color: var(--rp-text-muted); }
+.inv-value { font-size: 15px; font-weight: 800; color: var(--rp-text-primary); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .inv-go { font-size: 9px; color: var(--rp-text-faint); transition: transform .2s var(--rp-ease), color .15s ease; }
 a.inv-link:hover .inv-go { transform: translateX(3px); color: var(--rp-accent); }
 
-.inv-row--warn .inv-icon  { background: var(--rp-amber-icon); color: var(--rp-amber); }
-.inv-row--warn .inv-value,
+.inv-row--warn .inv-icon  { background: var(--rp-amber-icon); color: #ca8a04; }
+.inv-row--warn .inv-value { color: #ca8a04; }
 .inv-row--warn .inv-hint  { color: var(--rp-amber); }
 .inv-row--alert .inv-icon  { background: var(--rp-red-icon); color: var(--rp-red); }
 .inv-row--alert .inv-value,
 .inv-row--alert .inv-hint  { color: var(--rp-red); }
 
-.coverage { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rp-border); }
-.coverage-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--rp-text-muted); margin-bottom: 8px; }
+.coverage { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rp-border); }
+.coverage-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--rp-text-muted); margin-bottom: 6px; }
 .coverage-head strong { color: var(--rp-text-primary); font-weight: 700; }
 .coverage-track { height: 6px; border-radius: 6px; background: var(--rp-surface-sunken); overflow: hidden; }
-.coverage-fill { height: 100%; border-radius: 6px; background: var(--rp-green); transition: width .6s ease; }
+.coverage-fill { height: 100%; border-radius: 6px; background: var(--rp-green); transition: width 1.1s var(--rp-ease); }
 
-/* ── shared tooltip (light by default, dark in dark mode) ── */
+/* ── PEOPLE AND SERVICES (customers · services · workers) ── */
+.pp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pp-row { padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; cursor: default; transition: background-color .15s ease, border-color .15s ease; }
+.pp-row:focus-visible { background: var(--rp-surface-raised); border-color: var(--rp-accent-border); }
+.pp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--rp-text-primary); }
+.pp-top strong { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pp-top span { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-bar { display: flex; height: 8px; margin-top: 6px; border-radius: 8px; background: var(--rp-surface-sunken); overflow: hidden; }
+.pp-fill { display: block; height: 100%; transition: width 1s var(--rp-ease); }
+.pp-fill--sales { background: var(--rp-accent); border-radius: 8px; }
+.pp-fill--kept  { background: var(--rp-green); }
+.pp-fill--paid  { background: #ea580c; }
+.pp-sub, .pp-note { margin: 4px 0 0; font-size: 11.5px; color: var(--rp-text-muted); }
+.pp-note { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rp-border); }
+.pp-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 12px 0 0; font-size: 11.5px; color: var(--rp-text-muted); }
+.pp-legend .sl { display: inline-block; margin-left: 8px; }
+.pp-legend .sl:first-child { margin-left: 0; }
+.pp-dot-paid { background: #ea580c; }
+
+/* ── shared tooltip (identical to the Home page tooltip) ── */
 .tip {
   /* light mode tokens */
   --tip-bg: rgba(255, 255, 255, .98);
-  --tip-text: #0f172a;
-  --tip-label: #64748b;
-  --tip-note: #475569;
-  --tip-border: var(--c-border-strong, #e2e8f0);
-  --tip-divider: rgba(15, 23, 42, .09);
-  --tip-dot-ring: rgba(15, 23, 42, .12);
+  --tip-text: #1c1410;
+  --tip-label: #78716c;
+  --tip-note: #57534e;
+  --tip-border: var(--c-border-strong, #e7e5e4);
+  --tip-divider: rgba(28, 20, 16, .09);
+  --tip-dot-ring: rgba(28, 20, 16, .12);
   --tip-good: #059669;
   --tip-warn: #b45309;
   --tip-bad: #e11d48;
-  --tip-shadow: 0 12px 32px -10px rgba(15, 23, 42, .28), 0 2px 6px rgba(15, 23, 42, .08);
+  --tip-shadow: 0 12px 32px -10px rgba(28, 20, 16, .28), 0 2px 6px rgba(28, 20, 16, .08);
 
   position: fixed; z-index: 80; pointer-events: none;
   width: max-content; min-width: 150px; max-width: min(250px, calc(100vw - 16px));
@@ -4227,17 +4568,17 @@ a.inv-link:hover .inv-go { transform: translateX(3px); color: var(--rp-accent); 
 }
 /* dark mode tokens */
 html[data-theme="dark"] .tip {
-  --tip-bg: rgba(15, 23, 42, .96);
-  --tip-text: #f8fafc;
-  --tip-label: #94a3b8;
-  --tip-note: #cbd5e1;
+  --tip-bg: rgba(28, 20, 16, .96);
+  --tip-text: #faf5f0;
+  --tip-label: #a8a29e;
+  --tip-note: #d6d3d1;
   --tip-border: rgba(255, 255, 255, .08);
   --tip-divider: rgba(255, 255, 255, .12);
   --tip-dot-ring: rgba(255, 255, 255, .14);
   --tip-good: #34d399;
   --tip-warn: #fbbf24;
   --tip-bad: #fb7185;
-  --tip-shadow: 0 12px 32px -8px rgba(2, 6, 23, .5), 0 2px 6px rgba(2, 6, 23, .25);
+  --tip-shadow: 0 12px 32px -8px rgba(10, 6, 3, .5), 0 2px 6px rgba(10, 6, 3, .25);
 }
 .tip--on { opacity: 1; transform: translate(-50%, -100%); }
 .tip--below { transform: translate(-50%, 0) translateY(-4px); }
@@ -4256,10 +4597,11 @@ html[data-theme="dark"] .tip {
 
 /* ── Hover effects: only on devices that really hover (no sticky hover after a tap) ── */
 @media (hover: hover) and (pointer: fine) {
-  .heat-cell:hover:not(:disabled) { transform: scale(1.06); border-color: rgb(var(--lv)); box-shadow: 0 6px 14px -6px rgba(var(--lv), .6); z-index: 1; }
+  .card:hover, .stat:hover { box-shadow: var(--rp-shadow-lg); }
+  .heat-cell:hover:not(:disabled) { transform: scale(1.08); border-color: rgb(var(--lv)); box-shadow: 0 6px 14px -6px rgba(var(--lv), .6); z-index: 1; }
   .margin-track:hover, .coverage-track:hover { box-shadow: 0 0 0 3px var(--rp-accent-soft); }
   .split-seg:hover { filter: brightness(1.12); }
-  .stat--tip:hover { border-color: var(--rp-accent-border); }
+  .pp-row:hover { background: var(--rp-surface-raised); border-color: var(--rp-border); }
 }
 
 /* ══════════════════════════════════════════════════════════
@@ -4268,10 +4610,9 @@ html[data-theme="dark"] .tip {
    --rp-pad-x is the page's own inner side padding.
 ══════════════════════════════════════════════════════════ */
 
-/* ── Large screens: more breathing room ── */
+/* ── Large screens: more breathing room at the sides ── */
 @media (min-width: 1500px) {
-  .reports { --rp-gap: 20px; --rp-pad-x: 32px; padding-bottom: 48px; }
-  .card { padding: 24px 28px 22px; }
+  .reports { --rp-pad-x: 32px; padding-bottom: 48px; }
 }
 
 /* ── Tablet landscape ── */
@@ -4281,14 +4622,13 @@ html[data-theme="dark"] .tip {
   .stat--hero { grid-column: 1 / -1; grid-row: auto; }
   .content-grid { grid-template-columns: minmax(0, 1fr); }
   /* Inventory is a short list: lay it out in two columns when it sits under the mix card */
-  .inv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
-  .inv-row:nth-last-child(2):nth-child(odd) { border-bottom: none; }
-  .heat-layout { gap: 22px; }
+  .inv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .heat-layout { gap: 18px; }
 }
 
 /* ── Tablet portrait ── */
 @media (max-width: 900px) {
-  .reports { --rp-pad-x: 16px; --rp-gap: 14px; padding-top: 12px; padding-bottom: 32px; }
+  .reports { --rp-pad-x: 16px; padding-top: 12px; padding-bottom: 32px; }
   .period-bar { gap: 10px; }
   .period-end { margin-left: 0; width: 100%; justify-content: space-between; }
   .picker-trigger { min-width: 180px; }
@@ -4309,14 +4649,13 @@ html[data-theme="dark"] .tip {
    page header, and single-column cards. */
 @media (max-width: 700px) {
   .reports {
-    --bleed-x: 16px; --bleed-y: 16px; --rp-pad-x: 12px; --rp-gap: 12px;
+    --bleed-x: 16px; --bleed-y: 16px; --rp-pad-x: 12px; --rp-gap: 10px;
     padding-top: 10px;
     padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   }
 
   /* Header: title on top, export row full width underneath */
   .page-header { flex-direction: column; align-items: stretch; gap: 12px; }
-  .page-title { font-size: 23px; }
   .page-updated { display: block; }
   .report-toolbar--header { display: flex; width: 100%; }
   .report-toolbar--header .rt-btn { flex: 1; height: 44px; padding: 0 8px; font-size: 13px; }
@@ -4360,11 +4699,10 @@ html[data-theme="dark"] .tip {
   .pk-range-box strong { font-size: 13px; }
 
   /* Summary: hero on top, KPI cards 2 × 2 with the icon above the text */
-  .summary-grid { gap: 10px; }
-  .stat--hero { padding: 18px 16px; gap: 16px; }
+  .stat--hero { padding: 14px 14px; gap: 14px; }
   .hero-cols { gap: 14px; }
   .hero-col--profit { padding-left: 14px; }
-  .stat:not(.stat--hero) { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+  .stat:not(.stat--hero) { flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px; }
   .stat:not(.stat--hero) .stat-body { width: 100%; flex: none; }
 
   /* Names (best seller / peak) may wrap to two lines instead of being cut off */
@@ -4396,9 +4734,9 @@ html[data-theme="dark"] .tip {
   .split-bar { height: 12px; }
 
   /* Cards */
-  .card { padding: 18px 14px 16px; border-radius: 16px; }
-  .card-head { margin-bottom: 14px; }
-  .card-head > div:first-child { flex-basis: 100%; }
+  .card { padding: 12px; border-radius: 12px; }
+  .card-head { gap: 12px; margin-bottom: 12px; }
+  .card-head-l { flex-basis: 100%; }
   .card-head .seg, .card-head .legend-row { width: 100%; }
   .card-head .seg .seg-btn { padding: 9px 6px; }
   .legend-chip { flex: 1; justify-content: center; padding: 9px 12px; font-size: 12.5px; }
@@ -4422,14 +4760,15 @@ html[data-theme="dark"] .tip {
   .heat-day-head .link-btn { padding: 8px 10px; }
 
   /* Mix + inventory */
-  .mix-row { padding: 12px 10px; }
+  .mix-row { padding: 10px 8px; }
   .mix-detail { padding-left: 10px; padding-right: 10px; }
   .mix-list--all { max-height: 380px; }
   .donut { position: relative; top: auto; margin: 0 auto; }
   .inv-list { display: flex; }
-  .inv-row:nth-last-child(2):nth-child(odd) { border-bottom: 1px solid var(--rp-border); }
-  .inv-row:last-child { border-bottom: none; }
-  .inv-link { padding: 14px 6px; }
+  .inv-link { padding: 10px 8px; }
+
+  /* People and services */
+  .pp-bar { height: 10px; }
 
   /* Tooltip a touch narrower so it never crowds the screen edge */
   .tip { min-width: 140px; max-width: calc(100vw - 20px); }
@@ -4459,7 +4798,6 @@ html[data-theme="dark"] .tip {
 @media (max-width: 380px) {
   .reports { --rp-pad-x: 10px; }
   .mix-amt { display: none; }
-  .summary-grid { gap: 10px; }
   .stat:not(.stat--hero) { padding: 12px; }
   .seg-btn { font-size: 12.5px; }
   .picker-trigger { font-size: 13px; }

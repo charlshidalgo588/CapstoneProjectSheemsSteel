@@ -718,9 +718,15 @@ onBeforeUnmount(() => {
      --pad-x is this page's own inner side padding. Each breakpoint at the
      bottom of this file sets its own values, exactly like Home does.
      Raise a bleed value to push content closer to the edge; lower it (or
-     set 0px) if content ever touches the sidebar, top bar or screen edge. */
+     set 0px) if content ever touches the sidebar, top bar or screen edge.
+
+     TOP SPACING: the page title sits at (page top padding 16px − --bleed-y)
+     from the top of the shell's padding. --bleed-y was 26px, which pulled the
+     title up under the top bar. It is now 14px (10px on tablets, 8px on
+     phones) so the title shows just below the bar. To nudge the title down
+     more, LOWER --bleed-y; to move it up, RAISE it. */
   --bleed-x: 30px;
-  --bleed-y: 26px;
+  --bleed-y: 14px;
   --bleed-b: 26px;
   --pad-x: 24px;
   --s-gap: 16px;
@@ -1037,7 +1043,7 @@ html[data-theme="dark"] .row-btn--delete { color: #F87171; }
 }
 
 /* ══════════════════════════════════════════════════════
-   RESPONSIVE (same breakpoints and values as Home)
+   RESPONSIVE (same breakpoints as Home)
    --bleed-* reclaim the shell's padding at every size, and
    --pad-x is the page's own inner side padding.
 ══════════════════════════════════════════════════════ */
@@ -1076,7 +1082,7 @@ html[data-theme="dark"] .row-btn--delete { color: #F87171; }
 
 /* Tablets and below */
 @media (max-width: 1000px) {
-  .cat-page { --bleed-x: 22px; --bleed-y: 20px; --bleed-b: 20px; }
+  .cat-page { --bleed-x: 22px; --bleed-y: 10px; --bleed-b: 20px; }
 }
 
 /* Tablets (portrait) and phones: each row becomes a card */
@@ -1149,7 +1155,7 @@ html[data-theme="dark"] .row-btn--delete { color: #F87171; }
 
 /* Phones: spacing tokens */
 @media (max-width: 600px) {
-  .cat-page { --bleed-x: 16px; --bleed-y: 16px; --bleed-b: 16px; --pad-x: 12px; --s-gap: 12px; }
+  .cat-page { --bleed-x: 16px; --bleed-y: 8px; --bleed-b: 16px; --pad-x: 12px; --s-gap: 12px; }
   .table-card { border-radius: 14px; }
   .data-table tbody { padding: 10px; }
   .alert { padding: 11px 12px; font-size: 13px; }

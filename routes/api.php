@@ -15,6 +15,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\POSController;
+use App\Http\Controllers\CustomerSettingsController;
 use App\Http\Middleware\UpdateLastActive;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureRole;
@@ -38,16 +39,24 @@ $anyRole         = EnsureRole::class . ':Administrator,Cashier,Inventory Staff';
 |--------------------------------------------------------------------------
 | PUBLIC (NO LOGIN) — only what the login page truly needs
 |--------------------------------------------------------------------------
+| CHANGED: login now uses the named 'login' limiter (email + IP) instead of
+| IP only. Define it in AppServiceProvider::boot() — see the notes. This
+| stops one shared shop IP from locking out every staff member, while still
+| slowing down password guessing on a single account.
+|
+| CHANGED: public catalog endpoints get a throttle so they can't be scraped.
 */
 Route::post('/login', [AuthController::class, 'login'])
-    ->middleware('throttle:5,1'); // 5 attempts per 1 minute, per IP
+    ->middleware('throttle:login');
 
 // Best Sellers (login page, public) — safe shape, no cost price
-Route::get('/public/best-sellers', [SaleController::class, 'bestSellers']);
+Route::get('/public/best-sellers', [SaleController::class, 'bestSellers'])
+    ->middleware('throttle:60,1');
 
 // Login-page shop catalog (read-only, no login needed).
 // publicList() never exposes cost prices, barcodes or exact stock.
-Route::get('/public/product-list', [ProductController::class, 'publicList']);
+Route::get('/public/product-list', [ProductController::class, 'publicList'])
+    ->middleware('throttle:60,1');
 
 /*
 |--------------------------------------------------------------------------
@@ -62,14 +71,12 @@ Route::get('/public/product-list', [ProductController::class, 'publicList']);
 Route::middleware(['auth:sanctum', EnsureUserIsActive::class, UpdateLastActive::class])
     ->group(function () use ($adminOnly, $salesAccess, $inventoryAccess, $anyRole) {
 
-    /* ─── ANY SIGNED-IN USER ─────────────────────────────── */
+    /* ─── ANY SIGNED-IN USER (own account only) ──────────── */
+    // Nothing here may return business data. Anyone who can sign in,
+    // including a self-registered account with no role, reaches these.
 
     Route::get('/user', [AuthController::class, 'user']);
-    Route::get('/test', fn () => response()->json('Laravel API Connected Successfully!'));
     Route::post('/logout', [AuthController::class, 'logout']);
-
-    // Dashboard JSON for the Home page (every role lands here)
-    Route::get('/dashboard', [HomeController::class, 'dashboard']);
 
     // Profile / settings (own account)
     Route::put('/user', [AuthController::class, 'update']);
@@ -81,8 +88,14 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, UpdateLastActive::
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
 
-    /* ─── SHARED READS (POS needs them, Inventory needs them) ─── */
+    /* ─── ANY STAFF ROLE ─────────────────────────────────── */
     Route::middleware($anyRole)->group(function () {
+
+        // CHANGED: moved here from "any signed-in user". The dashboard
+        // returns business figures, so it needs a real role.
+        Route::get('/dashboard', [HomeController::class, 'dashboard']);
+
+        // Shared reads (POS needs them, Inventory needs them)
         Route::get('/product-list', [ProductController::class, 'productList']);
 
         Route::get('/categories', [CategoryController::class, 'index']);
@@ -93,6 +106,9 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, UpdateLastActive::
         Route::get('/products/barcode/{barcode}', [ProductController::class, 'findByBarcode']);
         Route::get('/products/{id}', [ProductController::class, 'show']);
         Route::get('/products/{id}/stock', [ProductController::class, 'getStock']);
+
+        // FUTURE: chatbot endpoint goes here, with its own throttle, e.g.
+        // Route::post('/chat', ChatController::class)->middleware('throttle:chat');
     });
 
     /* ─── SALES: Administrator + Cashier ─────────────────── */
@@ -117,7 +133,9 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, UpdateLastActive::
         Route::post('/customers',        [CustomerController::class, 'store']);
         Route::get('/customers/{id}',    [CustomerController::class, 'show']);
         Route::put('/customers/{id}',    [CustomerController::class, 'update']);
-        Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
+
+        // Cashiers can READ the repeat-buyer settings (the POS needs them).
+        Route::get('/customer-settings', [CustomerSettingsController::class, 'index']);
     });
 
     /* ─── INVENTORY: Administrator + Inventory Staff ─────── */
@@ -160,6 +178,13 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, UpdateLastActive::
     /* ─── ADMINISTRATOR ONLY ─────────────────────────────── */
     Route::middleware($adminOnly)->group(function () {
 
+        // CHANGED: these two moved here from the Cashier group.
+        // Deleting customers and changing the repeat-buyer rules are
+        // destructive / business-wide settings. If your cashiers must do
+        // this, move them back to the $salesAccess group above.
+        Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
+        Route::put('/customer-settings', [CustomerSettingsController::class, 'update']);
+
         // Reports (insights = busiest times + running-out-soon list)
         Route::get('/reports', [ReportsController::class, 'index']);
         Route::get('/reports/insights', [ReportsController::class, 'insights']);
@@ -171,3 +196,6 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, UpdateLastActive::
         Route::post  ('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
     });
 });
+
+// REMOVED: Route::get('/test', ...). It was a debug route and gives
+// outsiders nothing useful, so it doesn't belong in production.

@@ -13,9 +13,10 @@
               ref="searchInput"
               v-model="search"
               type="text"
-              placeholder="Search products, SKU, size, or barcode…"
+              placeholder="Search products, SKU, size, or scan a barcode…"
               class="search-input"
               aria-label="Search products"
+              @keydown.enter.prevent="onSearchEnter"
             />
             <button v-if="search" @click="search = ''" class="search-clear" aria-label="Clear search">
               <i class="fa-solid fa-xmark"></i>
@@ -44,6 +45,14 @@
             <i class="fa-solid fa-chevron-down filter-caret"></i>
           </div>
         </div>
+
+        <!-- Scan result toast: visible even when the Scan panel is closed -->
+        <transition name="feedback-fade">
+          <div v-if="scanFeedback && !scannerActive" class="scan-toast" :class="`scan-toast--${scanFeedback.type}`" role="status">
+            <i class="fa-solid" :class="scanFeedback.type === 'success' ? 'fa-circle-check' : 'fa-triangle-exclamation'"></i>
+            {{ scanFeedback.text }}
+          </div>
+        </transition>
 
         <!-- Scanner Banner -->
         <transition name="scanner-slide" @after-enter="onScannerBannerEnter">
@@ -1192,10 +1201,12 @@ const VAT_DIVISOR = 1 + VAT_RATE // 1.12
 const MIN_DIM = 0.1
 const MAX_DIM = 50
 const BARCODE_DUPLICATE_WINDOW_MS = 1200
-const SCAN_DEBOUNCE_MS = 300
-const SCANNER_KEY_INTERVAL_MS = 60
 const SCANNER_MESSAGE_TIMEOUT_MS = 3000
 const FLASH_DURATION_MS = 900
+// Always-on USB scanner detection (see onWedgeKeydown)
+const WEDGE_MAX_GAP_MS = 50   // scanners type faster than this between keys
+const WEDGE_MIN_LEN = 4       // shortest code accepted as a scan
+const WEDGE_IDLE_MS = 200     // pause that ends a scan when the scanner sends no Enter
 const CAMERA_ELEMENT_ID = 'pos-camera-scanner'
 const CAMERA_FORMATS = [
   Html5QrcodeSupportedFormats.QR_CODE,
@@ -1270,7 +1281,8 @@ function normalizeProduct(p) {
     id: p.ProductID ?? p.id,
     name: p.ProductName ?? p.name ?? '',
     sku: p.SKU ?? p.sku ?? '',
-    barcode: p.Barcode ?? p.barcode ?? p.SKU ?? p.sku ?? '',
+    // `||` (not `??`) so an empty-string Barcode still falls back to the SKU
+    barcode: p.Barcode || p.barcode || p.SKU || p.sku || '',
     variants,
     // Fallback price for legacy products that have no variants yet.
     price: Number(variants[0]?.price ?? p.SellingPrice ?? p.price ?? 0),
@@ -1467,11 +1479,9 @@ const receiptData = ref(null)
 const barcodeInput = ref(null)
 const searchInput  = ref(null)
 
-let barcodeTimer   = null
 let flashTimer     = null
 let lastScanCode = ''
 let lastScanAt   = 0
-let keyTimestamps = []
 
 /* ────────────────────────────────────────────────────────────
    RESPONSIVE — MOBILE CART DRAWER
@@ -1591,6 +1601,9 @@ watch(view, v => { if (v === 'leftovers') loadRemnants() })
 
 onMounted(async () => {
   window.addEventListener('keydown', onGlobalKeydown)
+  // Capture phase: runs BEFORE the focused field sees the key, so a scan
+  // never leaks into the search box or any other input.
+  window.addEventListener('keydown', onWedgeKeydown, true)
   window.addEventListener('resize', onPosResize)
   nextTick(fitPosHeight)
   loadRepeatBuyers() // preload so the customer dropdown opens instantly
@@ -1599,9 +1612,10 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  window.removeEventListener('keydown', onWedgeKeydown, true)
   window.removeEventListener('resize', onPosResize)
   unlockScrollParents()
-  clearTimeout(barcodeTimer)
+  clearTimeout(wedgeIdleTimer)
   clearTimeout(flashTimer)
   clearTimeout(scanFeedbackTimer)
   clearTimeout(cameraFlashTimer)
@@ -1807,6 +1821,10 @@ function addRemnantToCart(r) {
 
 /* ────────────────────────────────────────────────────────────
    BARCODE SCANNER (shared pipeline for USB + camera)
+
+   USB scanners are ALWAYS listening (see onWedgeKeydown) — the cashier
+   never has to click a field first. The Scan button / panel is now only
+   needed for the camera.
 ──────────────────────────────────────────────────────────── */
 function toggleScanner() {
   scannerActive.value = !scannerActive.value
@@ -1815,10 +1833,8 @@ function toggleScanner() {
   cameraFlashVisible.value = false
   cameraHint.value = ''
   cameraError.value = ''
-  keyTimestamps = []
   lastScanCode = ''
   lastScanAt = 0
-  clearTimeout(barcodeTimer)
   if (scannerActive.value) {
     if (scanMode.value === 'usb') nextTick(() => barcodeInput.value?.focus())
     // Camera mode starts from onScannerBannerEnter() once the banner is open.
@@ -1840,67 +1856,114 @@ async function setScanMode(mode) {
   if (mode === 'camera') startCamera()
   else nextTick(() => barcodeInput.value?.focus())
 }
-/** Distinguishes a hardware (keyboard-wedge) scanner's rapid keystroke burst
- *  from a human typing the barcode by hand. Manual typing is never
- *  auto-submitted — it always waits for Enter. */
+/** Manual entry in the scan panel's field: type a code, press Enter.
+ *  (Scanner bursts never get here — onWedgeKeydown handles them first.) */
 function onBarcodeKey(e) {
-  if (e.key === 'Enter') {
-    e.preventDefault()
-    clearTimeout(barcodeTimer)
-    keyTimestamps = []
-    const code = barcodeBuffer.value.trim()
-    barcodeBuffer.value = ''
-    if (code) handleScannedCode(code)
-    return
-  }
-
-  if (e.key.length !== 1 && e.key !== 'Backspace') return
-
-  clearTimeout(barcodeTimer)
-
-  if (e.key === 'Backspace') {
-    keyTimestamps = []
-    return
-  }
-
-  keyTimestamps.push(Date.now())
-  if (keyTimestamps.length > 6) keyTimestamps.shift()
-
-  const looksLikeScanner = keyTimestamps.length >= 3 &&
-    keyTimestamps.slice(1).every((t, i) => t - keyTimestamps[i] <= SCANNER_KEY_INTERVAL_MS)
-
-  if (looksLikeScanner) {
-    barcodeTimer = setTimeout(() => {
-      const code = barcodeBuffer.value.trim()
-      if (code.length >= 4) {
-        barcodeBuffer.value = ''
-        keyTimestamps = []
-        handleScannedCode(code)
-      }
-    }, SCAN_DEBOUNCE_MS)
-  }
+  if (e.key !== 'Enter') return
+  e.preventDefault()
+  const code = barcodeBuffer.value.trim()
+  barcodeBuffer.value = ''
+  if (code) handleScannedCode(code)
 }
-/** Global keys:
- *  - "/" jumps to the product search (unless the user is typing somewhere).
- *  - While the USB scanner is on, keeps the hidden scanner input focused,
- *    but never steals focus from a field in use or competes with a modal. */
+/** Global shortcut: "/" jumps to the product search (unless the user is typing somewhere). */
 function onGlobalKeydown(e) {
   if (showQtyModal.value || showCashModal.value || showClearModal.value || showServiceModal.value || showAdjModal.value) return
   const active = document.activeElement
   const typingElsewhere = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
-
   if (e?.key === '/' && !typingElsewhere && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
     searchInput.value?.focus()
+  }
+}
+
+/* ALWAYS-ON USB SCANNER
+   A keyboard-wedge scanner "types" 4+ characters only a few ms apart and
+   ends with Enter. We watch every keystroke on the page (capture phase).
+   When we see that burst:
+     • the keys are blocked from reaching the focused field,
+     • anything that already leaked into it is undone,
+     • the code goes through the normal scan flow (handleScannedCode).
+   Human typing is far slower than WEDGE_MAX_GAP_MS, so it is never mistaken
+   for a scan. Scanners that send no Enter are only accepted after a pause
+   if the code matches a known product (so fast typists are safe). */
+let wedge = { buf: '', last: 0, fast: 0, el: null, startValue: '', startIndex: null }
+let wedgeIdleTimer = null
+
+function resetWedge() {
+  clearTimeout(wedgeIdleTimer)
+  wedge = { buf: '', last: 0, fast: 0, el: null, startValue: '', startIndex: null }
+}
+function anyModalOpen() {
+  return showQtyModal.value || showCashModal.value || showClearModal.value || showServiceModal.value || showAdjModal.value
+}
+const isBurst = () => wedge.buf.length >= WEDGE_MIN_LEN && wedge.fast >= wedge.buf.length - 1
+
+function finishWedge() {
+  const { buf, el, startValue, startIndex } = wedge
+  resetWedge()
+  const code = buf.trim()
+  // Undo anything the first keystrokes typed into the focused field
+  if (el) {
+    if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.value !== startValue) {
+      el.value = startValue
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    } else if (el.tagName === 'SELECT' && startIndex != null && el.selectedIndex !== startIndex) {
+      el.selectedIndex = startIndex
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  }
+  barcodeBuffer.value = ''
+  if (code) handleScannedCode(code)
+}
+
+function onWedgeKeydown(e) {
+  if (anyModalOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) {
+    if (wedge.buf) resetWedge()
     return
   }
 
-  if (!scannerActive.value || scanMode.value !== 'usb') return
-  const isBusyElsewhere = active && active !== barcodeInput.value &&
-    ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(active.tagName)
-  if (isBusyElsewhere) return
-  if (active !== barcodeInput.value) barcodeInput.value?.focus()
+  // Enter (or Tab) right after a fast burst = the scanner finished a code
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    if (isBurst()) { e.preventDefault(); e.stopPropagation(); finishWedge() }
+    else resetWedge()
+    return
+  }
+  if (e.key.length !== 1) return
+
+  const now = Date.now()
+  if (!wedge.buf || now - wedge.last > WEDGE_MAX_GAP_MS) {
+    const el = document.activeElement
+    resetWedge()
+    wedge = {
+      buf: e.key, last: now, fast: 0, el,
+      startValue: el && typeof el.value === 'string' ? el.value : '',
+      startIndex: el && el.tagName === 'SELECT' ? el.selectedIndex : null,
+    }
+  } else {
+    wedge.buf += e.key
+    wedge.last = now
+    wedge.fast++
+    if (wedge.fast >= 2) e.preventDefault() // burst confirmed: stop typing into the field
+  }
+
+  // Scanner without an Enter suffix: only accept it if it matches a known product,
+  // so normal fast typing in the search box is never mistaken for a scan.
+  clearTimeout(wedgeIdleTimer)
+  wedgeIdleTimer = setTimeout(() => {
+    if (isBurst() && findProductLocal(wedge.buf.trim())) finishWedge()
+    else resetWedge()
+  }, WEDGE_IDLE_MS)
 }
+
+/** Fallback for slower scanners: Enter in the search box on an exact barcode/SKU opens that product. */
+function onSearchEnter() {
+  const q = search.value.trim()
+  if (q && findProductLocal(q)) {
+    search.value = ''
+    handleScannedCode(q)
+  }
+}
+
 function showFeedback(type, text, duration = SCANNER_MESSAGE_TIMEOUT_MS) {
   scanFeedback.value = { type, text }
   clearTimeout(scanFeedbackTimer)
@@ -1972,14 +2035,14 @@ async function lookupAndHandle(code) {
 }
 function handleFoundProduct(product) {
   if (!canAddProduct(product)) {
-    // Only reachable when the product is out of stock — or, when
+    // Only reachable when the product has nothing available — or, when
     // BLOCK_LOW_STOCK_SALES is on, when only low sizes remain.
     const lowOnly = BLOCK_LOW_STOCK_SALES && hasVariants(product) &&
       product.variants.some(v => variantAvailable(product, v) > 0)
     showScannerMessage(
       lowOnly
         ? `${product.name} is low on stock and cannot be sold. Restock it first.`
-        : `${product.name} is out of stock.`
+        : `${product.name} has no stock available, so it can't be added. Add stock first.`
     )
     return
   }
@@ -3027,7 +3090,12 @@ async function completePayment() {
   --radius: 14px;
 
   box-sizing: border-box;
-  margin: -28px;
+  /* Layout.vue pads the scrolling area by 4px at the top and 28px at the sides
+     (20px tablet, 14px phone). The POS page reclaims the SIDE padding only.
+     The top margin stays at 0 so the search bar is never pulled up under the
+     top bar. (It used to be -28px, which hid the first 24px of the page.)
+     The height is set in fitPosHeight(), so no bottom margin is needed. */
+  margin: 0 -28px;
   display: flex;
   /* Fallback only — fitPosHeight() in the script sets the exact height
      (window height minus whatever sits above this page), so the page
@@ -3096,6 +3164,18 @@ async function completePayment() {
   background: var(--p-accent); border-color: var(--p-accent); color: #fff;
   box-shadow: 0 2px 8px rgba(234,88,12,.3);
 }
+
+/* Scan result toast (shown when the Scan panel is closed) */
+.scan-toast {
+  position: absolute; top: 62px; left: 20px; z-index: 30;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 9px 14px; border-radius: 10px;
+  font-size: 12.5px; font-weight: 700;
+  background: var(--p-surface-raised); border: 1px solid var(--p-border-strong);
+  box-shadow: var(--p-shadow-md);
+}
+.scan-toast--success { color: var(--p-green); border-color: rgba(16,185,129,.4); }
+.scan-toast--error   { color: var(--p-red);   border-color: rgba(244,63,94,.4); }
 
 /* Filter */
 .filter-select-wrap { position: relative; display: flex; align-items: center; flex-shrink: 0; }
@@ -4292,7 +4372,8 @@ async function completePayment() {
 
 /* ═══ RESPONSIVE — TABLET (≤1024px) ═══ */
 @media (max-width: 1024px) {
-  .pos-root { margin: -22px; }
+  /* Layout.vue pads the sides by 20px at this width */
+  .pos-root { margin: 0 -20px; }
   .pos-right { width: 320px; min-width: 320px; }
   .product-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   /* Narrower cart panel: tighten the header row so title · Add service · Clear still fit on one line */
@@ -4307,7 +4388,8 @@ async function completePayment() {
     height: auto;
     min-height: 0;
     overflow: visible;
-    margin: -16px;
+    /* Layout.vue pads the sides by 14px and the bottom by 28px at this width */
+    margin: 0 -14px -28px;
   }
 
   .pos-left {
@@ -4326,6 +4408,8 @@ async function completePayment() {
   .scan-btn { flex: 1; justify-content: center; }
   .filter-select-wrap { flex: 1; }
   .filter-select { width: 100%; }
+
+  .scan-toast { left: 14px; top: 106px; }
 
   .scanner-banner-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
 

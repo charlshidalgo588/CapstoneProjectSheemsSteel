@@ -1,6 +1,6 @@
 <template>
   <Layout>
-    <div class="sales-page" ref="pageRef" :class="{ 'sales-page--has-bar': selectedSales.length > 0 }">
+    <div class="sales-page" ref="pageRef" :class="{ 'sales-page--has-bar': selectedSales.length > 0, 'sales-page--picker': pickerOpen }">
 
       <!-- ── PAGE HEADER (one compact row: SALES / Transaction  ·····  New Sale) ──
            Same markup and sizes as the Product List header. -->
@@ -65,12 +65,12 @@
             <span class="kpi-body">
               <span class="kpi-label">Showing</span>
               <span class="kpi-value kpi-value--text">{{ isSearching ? 'All dates' : selectedPeriodLabel }}</span>
-              <span class="kpi-hint">{{ isSearching ? 'Search ignores the period' : 'Change it with “View by”' }}</span>
+              <span class="kpi-hint">{{ isSearching ? 'Search ignores the date' : 'Pick a day, month, year or range' }}</span>
             </span>
           </div>
         </section>
 
-        <!-- Toolbar: search + period -->
+        <!-- Toolbar: search + period (same Day / Month / Year, ‹ calendar ›, One / Range picker as Reports) -->
         <section class="toolbar" aria-label="Search and period" ref="toolbarRef">
           <div class="search-field">
             <i class="fa-solid fa-magnifying-glass search-icon" aria-hidden="true"></i>
@@ -90,28 +90,201 @@
             <kbd v-else class="search-kbd" aria-hidden="true">/</kbd>
           </div>
 
-          <div class="period-dropdown-wrap period-dropdown" :class="{ 'period-dropdown-wrap--muted': isSearching }">
-            <button @click="togglePeriodDropdown" class="period-trigger" :aria-expanded="periodDropdown" aria-haspopup="listbox">
-              <i class="fa-regular fa-calendar period-trigger-ico" aria-hidden="true"></i>
-              <span class="period-trigger-label">View by</span>
-              <span class="period-trigger-val">{{ selectedPeriodLabel }}</span>
-              <i class="fa-solid fa-chevron-down period-caret" :class="{ 'period-caret--open': periodDropdown }"></i>
-            </button>
+          <div class="period-group" :class="{ 'period-group--muted': isSearching }" role="group" aria-label="Receipt period">
+            <!-- 1. Pick the unit: Day / Month / Year -->
+            <div class="seg" role="group" aria-label="Group receipts by">
+              <button
+                v-for="m in MODES"
+                :key="m.key"
+                type="button"
+                class="seg-btn"
+                :class="{ 'seg-btn--active': unitNow === m.key }"
+                :aria-pressed="unitNow === m.key"
+                @click="setUnit(m.key)"
+              >
+                {{ m.label }}
+              </button>
+            </div>
 
-            <transition name="dropdown-fade">
-              <div v-if="periodDropdown" class="period-menu">
+            <div class="period-nav">
+              <button
+                type="button"
+                class="icon-btn"
+                :disabled="!canGoPrev"
+                :aria-label="`Previous ${modeNoun}`"
+                :title="mode === 'range' ? `Go back ${rangeStepText}` : null"
+                @click="shiftPeriod(-1)"
+              >
+                <i class="fa-solid fa-chevron-left"></i>
+              </button>
+
+              <!-- Custom calendar picker (same as Reports) -->
+              <div class="picker" ref="pickerRoot">
                 <button
-                  v-for="p in periods"
-                  :key="p.key"
-                  @click="setPeriod(p.key)"
-                  class="period-menu-item"
-                  :class="{ 'period-menu-item--active': selectedPeriod === p.key }"
+                  ref="pickerTrigger"
+                  type="button"
+                  class="picker-trigger"
+                  :class="{ 'picker-trigger--open': pickerOpen }"
+                  aria-haspopup="dialog"
+                  :aria-expanded="pickerOpen"
+                  :aria-label="`Choose ${modeNoun}. Selected: ${pickerLabel}`"
+                  @click="togglePicker"
                 >
-                  <i class="fa-solid fa-check period-check" v-if="selectedPeriod === p.key"></i>
-                  <span :style="{ marginLeft: selectedPeriod === p.key ? '0' : '20px' }">{{ p.label }}</span>
+                  <i class="fa-solid fa-calendar-days picker-ico"></i>
+                  <span>{{ pickerLabel }}</span>
+                  <i class="fa-solid fa-chevron-down picker-caret"></i>
                 </button>
+
+                <!-- Phones: dim the page behind the bottom-sheet picker -->
+                <div v-if="pickerOpen" class="picker-backdrop" aria-hidden="true" @click="closePicker(true)"></div>
+
+                <Transition name="pop">
+                  <div v-if="pickerOpen" class="picker-pop" role="dialog" :aria-label="`Choose ${modeNoun}`">
+                    <span class="pk-grab" aria-hidden="true"></span>
+
+                    <!-- One / Range switch -->
+                    <div class="seg seg--sm pk-span" role="group" :aria-label="`Show one ${labelUnit} or a range`">
+                      <button
+                        type="button"
+                        class="seg-btn"
+                        :class="{ 'seg-btn--active': mode !== 'range' }"
+                        :aria-pressed="mode !== 'range'"
+                        @click="setSpan('single', true)"
+                      >{{ singleBtnLabel }}</button>
+                      <button
+                        type="button"
+                        class="seg-btn"
+                        :class="{ 'seg-btn--active': mode === 'range' }"
+                        :aria-pressed="mode === 'range'"
+                        @click="setSpan('range', true)"
+                      >{{ rangeBtnLabel }}</button>
+                    </div>
+
+                    <!-- Range mode: shows what is being picked (From → To) -->
+                    <template v-if="showRangeHead">
+                      <div class="pk-range">
+                        <div class="pk-range-box" :class="{ 'pk-range-box--active': !pkDraftStart }">
+                          <span>From</span>
+                          <strong>{{ pkRangeFrom }}</strong>
+                        </div>
+                        <div class="pk-range-box" :class="{ 'pk-range-box--active': !!pkDraftStart }">
+                          <span>To</span>
+                          <strong>{{ pkRangeTo }}</strong>
+                        </div>
+                      </div>
+                      <p class="pk-hint">{{ pkHintText }}</p>
+                    </template>
+
+                    <!-- Header: ‹ title › -->
+                    <div class="pk-head">
+                      <button type="button" class="pk-nav" :disabled="!pkCanPrev" :class="{ 'pk-nav--hide': pickerView === 'years' }" aria-label="Previous" @click="pkShift(-1)">
+                        <i class="fa-solid fa-chevron-left"></i>
+                      </button>
+                      <button type="button" class="pk-title" :disabled="pickerView === 'years'" @click="pkUp">
+                        {{ pkTitle }}
+                        <i v-if="pickerView !== 'years'" class="fa-solid fa-chevron-down"></i>
+                      </button>
+                      <button type="button" class="pk-nav" :disabled="!pkCanNext" :class="{ 'pk-nav--hide': pickerView === 'years' }" aria-label="Next" @click="pkShift(1)">
+                        <i class="fa-solid fa-chevron-right"></i>
+                      </button>
+                    </div>
+
+                    <!-- Days (Day mode picks a day, Range of days picks start → end) -->
+                    <div v-if="pickerView === 'days'" class="pk-days" @mouseleave="pkHover(null)">
+                      <span v-for="w in PK_WEEKDAYS" :key="w" class="pk-dow">{{ w }}</span>
+                      <template v-for="(c, i) in pkDayCells" :key="i">
+                        <span v-if="!c" class="pk-blank"></span>
+                        <button
+                          v-else
+                          type="button"
+                          class="pk-day"
+                          :class="{
+                            'pk-on': c.selected,
+                            'pk-today': c.today,
+                            'pk-mid': c.inRange,
+                            'pk-edge-s': c.edge === 'start',
+                            'pk-edge-e': c.edge === 'end',
+                          }"
+                          :disabled="c.future"
+                          :aria-pressed="c.selected"
+                          :aria-label="c.title"
+                          @mouseenter="pkHover(c.key)"
+                          @focus="pkHover(c.key)"
+                          @click="pkPickDay(c.key)"
+                        >{{ c.d }}</button>
+                      </template>
+                    </div>
+
+                    <!-- Months (also the start → end picker for a range of months) -->
+                    <div v-else-if="pickerView === 'months'" class="pk-grid" @mouseleave="pkHoverMonth(null)">
+                      <button
+                        v-for="c in pkMonthCells"
+                        :key="c.key"
+                        type="button"
+                        class="pk-cell"
+                        :class="{
+                          'pk-on': c.selected,
+                          'pk-today': c.today,
+                          'pk-mid': c.inRange,
+                          'pk-edge-s': c.edge === 'start',
+                          'pk-edge-e': c.edge === 'end',
+                        }"
+                        :disabled="c.future"
+                        :aria-pressed="c.selected"
+                        :aria-label="c.title"
+                        @mouseenter="pkHoverMonth(c.key)"
+                        @focus="pkHoverMonth(c.key)"
+                        @click="pkPickMonth(c.m)"
+                      >{{ c.label }}</button>
+                    </div>
+
+                    <!-- Years (also the start → end picker for a range of years) -->
+                    <div v-else class="pk-grid" @mouseleave="pkHoverYear(null)">
+                      <button
+                        v-for="c in pkYearCells"
+                        :key="c.y"
+                        type="button"
+                        class="pk-cell"
+                        :class="{
+                          'pk-on': c.selected,
+                          'pk-today': c.today,
+                          'pk-mid': c.inRange,
+                          'pk-edge-s': c.edge === 'start',
+                          'pk-edge-e': c.edge === 'end',
+                        }"
+                        :aria-pressed="c.selected"
+                        @mouseenter="pkHoverYear(c.y)"
+                        @focus="pkHoverYear(c.y)"
+                        @click="pkPickYear(c.y)"
+                      >{{ c.y }}</button>
+                    </div>
+
+                    <div class="pk-foot">
+                      <button type="button" class="pk-link pk-link--muted" @click="closePicker(true)">Close</button>
+                      <span class="pk-foot-end">
+                        <button type="button" class="pk-link" @click="pkAllTime">
+                          <i class="fa-solid fa-infinity"></i>All time
+                        </button>
+                        <button v-if="mode !== 'range'" type="button" class="pk-link" :disabled="isCurrentPeriod" @click="pkGoCurrent">
+                          <i class="fa-solid fa-location-crosshairs"></i>{{ currentLabel }}
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+                </Transition>
               </div>
-            </transition>
+
+              <button
+                type="button"
+                class="icon-btn"
+                :disabled="!canGoNext"
+                :aria-label="`Next ${modeNoun}`"
+                :title="mode === 'range' ? `Go forward ${rangeStepText}` : null"
+                @click="shiftPeriod(1)"
+              >
+                <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
           </div>
         </section>
 
@@ -256,9 +429,9 @@
                       <button class="btn btn--ghost btn--sm" @click="clearSearch">Clear search</button>
                     </template>
                     <template v-else>
-                      <p>No sales found for {{ selectedPeriodLabel.toLowerCase() }}</p>
-                      <span>Pick a longer period, or search to find a receipt from any date.</span>
-                      <button v-if="selectedPeriod !== 'all'" class="btn btn--ghost btn--sm" @click="setPeriod('all')">Show all time</button>
+                      <p>No sales found for {{ selectedPeriodLabel }}</p>
+                      <span>Pick a different date or range, or search to find a receipt from any date.</span>
+                      <button v-if="mode !== 'all'" class="btn btn--ghost btn--sm" @click="setAll()">Show all time</button>
                     </template>
                   </div>
                 </td>
@@ -270,7 +443,7 @@
         <!-- Footer: how many are showing + pagination (same as Product List) -->
         <div v-if="!loading && !loadError && filteredSales.length > 0" class="table-footer table-footer--pager">
           <div class="footer-text">
-            Showing <strong>{{ rangeStart }}–{{ rangeEnd }}</strong> of {{ filteredSales.length }} receipts
+            Showing <strong>{{ rangeStartN }}–{{ rangeEndN }}</strong> of {{ filteredSales.length }} receipts
           </div>
 
           <div class="footer-controls">
@@ -356,11 +529,11 @@
     <!-- ── FLOATING SELECTION BAR ──
          Stays pinned to the bottom of the screen while receipts are selected,
          so Cancel / Delete are reachable no matter how far the list is
-         scrolled. Hidden while a modal is open. -->
+         scrolled. Hidden while a modal (or the date picker) is open. -->
     <Teleport to="body">
       <transition name="float-bar">
         <div
-          v-if="selectedSales.length > 0 && !passwordModal && !successModal"
+          v-if="selectedSales.length > 0 && !passwordModal && !successModal && !pickerOpen"
           class="float-bar"
           role="region"
           aria-label="Selected receipts actions"
@@ -492,6 +665,51 @@ const formatAmount = v =>
   Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const receiptNo = s => `SR-${String(s.SaleID).padStart(5, '0')}`
 
+const pad = n => String(n).padStart(2, '0')
+const toDayStr = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const toMonthStr = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+
+// 'YYYY-MM-DD' shifted by n days -> 'YYYY-MM-DD'
+function shiftDayStr(dayStr, n) {
+  const d = new Date(`${dayStr}T00:00:00`)
+  d.setDate(d.getDate() + n)
+  return toDayStr(d)
+}
+// Whole days from a to b (b - a), both 'YYYY-MM-DD'.
+function dayDiff(a, b) {
+  return Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 86400000)
+}
+// A "month index" is year * 12 + (month - 1).
+function monthIdxOf(ym) {
+  const [y, m] = String(ym).split('-').map(Number)
+  return y * 12 + (m - 1)
+}
+function idxFirst(i) { return `${Math.floor(i / 12)}-${pad((i % 12) + 1)}-01` }
+function idxLast(i)  { return toDayStr(new Date(Math.floor(i / 12), (i % 12) + 1, 0)) }
+function lastDayOfMonth(ym) {
+  const [y, m] = String(ym).split('-').map(Number)
+  return toDayStr(new Date(y, m, 0))
+}
+
+// "Nov 8 – 14, 2026" / "Oct 25 – Nov 1, 2026" / "Dec 28, 2026 – Jan 3, 2027" / "Nov 8, 2026" (single day)
+function formatDateSpan(startStr, endStr) {
+  const s = new Date(`${startStr}T00:00:00`)
+  const e = new Date(`${endStr}T00:00:00`)
+  const mon = d => d.toLocaleDateString('en-US', { month: 'short' })
+  if (startStr === endStr) return `${mon(s)} ${s.getDate()}, ${s.getFullYear()}`
+  if (s.getFullYear() !== e.getFullYear()) {
+    return `${mon(s)} ${s.getDate()}, ${s.getFullYear()} – ${mon(e)} ${e.getDate()}, ${e.getFullYear()}`
+  }
+  if (s.getMonth() !== e.getMonth()) return `${mon(s)} ${s.getDate()} – ${mon(e)} ${e.getDate()}, ${e.getFullYear()}`
+  return `${mon(s)} ${s.getDate()} – ${e.getDate()}, ${e.getFullYear()}`
+}
+// "Nov 8, 2026" (range picker From / To boxes)
+const formatShortDate = dayStr =>
+  new Date(`${dayStr}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+// "Nov 2026" (range-of-months From / To boxes)
+const formatMonthKey = ym =>
+  new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+
 /* ────────────────────────────────────────────────────────────
    STICKY BLOCK + BACK TO TOP
    Desktop: the summary cards + search + period pin to the VERY top of
@@ -611,6 +829,10 @@ function setupSticky() {
 
 /* ────────────────────────────────────────────────────────────
    LOAD
+   NOTE: the whole list is loaded once and the date filter below runs in
+   the browser (on each receipt's SaleDate). When the backend is ready, the
+   same period (periodRange: { start, end } or null for "All time") can be
+   sent as query params instead.
 ──────────────────────────────────────────────────────────── */
 const sales     = ref([])
 const loading   = ref(true)
@@ -622,12 +844,15 @@ async function loadSales() {
   try {
     const res = await api.get('/api/sales')
     sales.value = res.data.map(s => {
+      const d = new Date(s.SaleDate)
       const mapped = {
         ...s,
         formatted_date: s.SaleDate,
         CustomerName: s.CustomerName || 'Unknown',
         ClerkName: s.ClerkName || 'Unknown',
-        _date: new Date(s.SaleDate),
+        _date: d,
+        // Local 'YYYY-MM-DD' of the sale, used by the day / month / year / range filter.
+        _day: Number.isNaN(d.getTime()) ? '' : toDayStr(d),
       }
       // One lowercase string per receipt, built once, so typing in the
       // search box stays fast even with thousands of receipts.
@@ -647,44 +872,624 @@ async function loadSales() {
 }
 
 /* ────────────────────────────────────────────────────────────
-   PERIOD
+   PERIOD STATE (same model as the Reports page)
+   The bar picks a UNIT (Day / Month / Year). Inside the calendar dropdown a
+   switch then picks ONE of that unit or a RANGE of them. "All time" shows
+   every receipt. Internally: mode is 'day' | 'month' | 'year' | 'range' | 'all'
+   and rangeUnit remembers what a range is made of.
 ──────────────────────────────────────────────────────────── */
-const periods = [
-  { key: 'today',   label: 'Today' },
-  { key: 'week',    label: 'This week' },
-  { key: 'month',   label: 'This month' },
-  { key: 'quarter', label: 'This quarter' },
-  { key: 'year',    label: 'This year' },
-  { key: 'all',     label: 'All time' },
+const MODES = [
+  { key: 'day',   label: 'Day' },
+  { key: 'month', label: 'Month' },
+  { key: 'year',  label: 'Year' },
 ]
-const selectedPeriod = ref('month')
-const periodDropdown = ref(false)
-const selectedPeriodLabel = computed(() => periods.find(p => p.key === selectedPeriod.value)?.label)
 
-function togglePeriodDropdown() { periodDropdown.value = !periodDropdown.value }
-function setPeriod(p) { selectedPeriod.value = p; periodDropdown.value = false }
+const today             = new Date()
+const currentDayValue   = toDayStr(today)    // 'YYYY-MM-DD'
+const currentMonthValue = toMonthStr(today)  // 'YYYY-MM'
+const currentYear       = today.getFullYear()
+const yearOptions       = Array.from({ length: 12 }, (_, i) => currentYear - i) // newest first (a clean 3 × 4 grid)
+const minYear           = yearOptions[yearOptions.length - 1]
+const MIN_DATE          = `${minYear}-01-01`
 
-function inPeriod(d, key, now) {
-  if (key === 'all') return true
-  if (key === 'today') return d.toDateString() === now.toDateString()
-  if (key === 'week') {
-    const start = new Date(now); start.setDate(now.getDate() - now.getDay()); start.setHours(0, 0, 0, 0)
-    return d >= start
+const lastDays = n => ({ start: shiftDayStr(currentDayValue, -(n - 1)), end: currentDayValue })
+
+// Default view: this month (same as before).
+const mode          = ref('month')
+const lastUnit      = ref('month') // the unit to come back to after "All time"
+const selectedDay   = ref(currentDayValue)
+const selectedMonth = ref(currentMonthValue)
+const selectedYear  = ref(currentYear)
+// Range mode: inclusive start / end days, 'YYYY-MM-DD'. Starts as the last 30 days.
+const rangeStart    = ref(lastDays(30).start)
+const rangeEnd      = ref(lastDays(30).end)
+// What a range is made of: days, months or years (only used while mode is 'range').
+const rangeUnit     = ref('day')
+
+const rangeDays        = computed(() => Math.max(1, dayDiff(rangeStart.value, rangeEnd.value) + 1))
+const rangeMonthsCount = computed(() => monthIdxOf(rangeEnd.value.slice(0, 7)) - monthIdxOf(rangeStart.value.slice(0, 7)) + 1)
+const rangeYearsCount  = computed(() => Number(rangeEnd.value.slice(0, 4)) - Number(rangeStart.value.slice(0, 4)) + 1)
+
+// The unit that is on (null while "All time" is showing).
+const unitNow   = computed(() => (mode.value === 'range' ? rangeUnit.value : mode.value === 'all' ? null : mode.value))
+const labelUnit = computed(() => unitNow.value || lastUnit.value)
+const singleBtnLabel = computed(() => `One ${labelUnit.value}`)
+const rangeBtnLabel  = computed(() => `Range of ${labelUnit.value}s`)
+
+// "30 days" / "3 months" / "2 years": how far the ‹ › buttons move a range.
+const rangeStepText = computed(() => {
+  if (rangeUnit.value === 'year')  return `${rangeYearsCount.value} ${rangeYearsCount.value === 1 ? 'year' : 'years'}`
+  if (rangeUnit.value === 'month') return `${rangeMonthsCount.value} ${rangeMonthsCount.value === 1 ? 'month' : 'months'}`
+  return `${rangeDays.value} ${rangeDays.value === 1 ? 'day' : 'days'}`
+})
+
+const modeNoun     = computed(() => ({ day: 'day', month: 'month', year: 'year', range: 'range', all: 'period' }[mode.value]))
+const currentLabel = computed(() => ({ day: 'Today', month: 'This month', year: 'This year' }[mode.value] || 'Today'))
+
+const canGoNext = computed(() => {
+  if (mode.value === 'all')   return false
+  if (mode.value === 'year')  return selectedYear.value < currentYear
+  if (mode.value === 'month') return !!selectedMonth.value && selectedMonth.value < currentMonthValue
+  if (mode.value === 'range') return !!rangeEnd.value && rangeEnd.value < currentDayValue
+  return !!selectedDay.value && selectedDay.value < currentDayValue
+})
+const canGoPrev = computed(() => {
+  if (mode.value === 'all')   return false
+  if (mode.value === 'year')  return selectedYear.value > minYear
+  if (mode.value === 'month') return !!selectedMonth.value
+  if (mode.value === 'range') return !!rangeStart.value && rangeStart.value > MIN_DATE
+  return !!selectedDay.value
+})
+// For Range this means "the range reaches today", so it is still in progress.
+const isCurrentPeriod = computed(() => !canGoNext.value)
+
+/* Slides a range by its own size, in its own unit (days / whole months / whole years).
+   delta -1 = the range right before, +1 = the next one. Clamped between MIN_DATE and today. */
+function rangeShifted(delta) {
+  if (!delta) return { start: rangeStart.value, end: rangeEnd.value }
+  const unit = rangeUnit.value
+
+  if (unit === 'year') {
+    const n = rangeYearsCount.value
+    let endY = Number(rangeEnd.value.slice(0, 4)) + delta * n
+    if (endY > currentYear) endY = currentYear
+    let startY = endY - (n - 1)
+    if (startY < minYear) {
+      startY = minYear
+      endY = Math.min(startY + (n - 1), currentYear)
+    }
+    let end = `${endY}-12-31`
+    if (end > currentDayValue) end = currentDayValue
+    return { start: `${startY}-01-01`, end }
   }
-  if (key === 'month')   return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
-  if (key === 'quarter') return Math.floor(d.getMonth() / 3) === Math.floor(now.getMonth() / 3) && d.getFullYear() === now.getFullYear()
-  if (key === 'year')    return d.getFullYear() === now.getFullYear()
-  return true
+
+  if (unit === 'month') {
+    const n = rangeMonthsCount.value
+    const curIdx = today.getFullYear() * 12 + today.getMonth()
+    let endIdx = monthIdxOf(rangeEnd.value.slice(0, 7)) + delta * n
+    if (endIdx > curIdx) endIdx = curIdx
+    let startIdx = endIdx - (n - 1)
+    if (startIdx < minYear * 12) {
+      startIdx = minYear * 12
+      endIdx = Math.min(startIdx + (n - 1), curIdx)
+    }
+    let end = idxLast(endIdx)
+    if (end > currentDayValue) end = currentDayValue
+    return { start: idxFirst(startIdx), end }
+  }
+
+  const len = rangeDays.value
+  let start = shiftDayStr(rangeStart.value, delta * len)
+  let end = shiftDayStr(rangeEnd.value, delta * len)
+  if (end > currentDayValue) { end = currentDayValue; start = shiftDayStr(end, -(len - 1)) }
+  if (start < MIN_DATE) { start = MIN_DATE; end = shiftDayStr(start, len - 1) }
+  return { start, end }
 }
 
-/* Smallest period that still contains a given date. */
-function periodContaining(date) {
-  const now = new Date()
-  for (const key of ['today', 'week', 'month', 'quarter', 'year']) {
-    if (inPeriod(date, key, now)) return key
+// "2026" / "2024 – 2026" for years, "Jan – Mar 2026" for months, otherwise the normal date span.
+function formatRangeLabel(s, e) {
+  if (rangeUnit.value === 'year') {
+    const a = s.slice(0, 4)
+    const b = e.slice(0, 4)
+    return a === b ? a : `${a} – ${b}`
   }
-  return 'all'
+  if (rangeUnit.value === 'month') {
+    const a = new Date(`${s}T00:00:00`)
+    const b = new Date(`${e}T00:00:00`)
+    if (s.slice(0, 7) === e.slice(0, 7)) return a.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    const m = d => d.toLocaleDateString('en-US', { month: 'short' })
+    if (a.getFullYear() === b.getFullYear()) return `${m(a)} – ${m(b)} ${b.getFullYear()}`
+    return `${m(a)} ${a.getFullYear()} – ${m(b)} ${b.getFullYear()}`
+  }
+  return formatDateSpan(s, e)
 }
+
+// The start / end days a mode currently covers (end never goes past today).
+// Used to carry the person's period over when they switch to Range.
+function spanOf(m) {
+  let start
+  let end
+  if (m === 'year') {
+    start = `${selectedYear.value}-01-01`
+    end = `${selectedYear.value}-12-31`
+  } else if (m === 'month') {
+    const [yy, mm] = selectedMonth.value.split('-').map(Number)
+    start = `${yy}-${pad(mm)}-01`
+    end = toDayStr(new Date(yy, mm, 0))
+  } else if (m === 'day') {
+    // A single day is a poor range, so Day → Range shows the 7 days ending that day.
+    end = selectedDay.value
+    start = shiftDayStr(end, -6)
+  } else {
+    return lastDays(30)
+  }
+  if (end > currentDayValue) end = currentDayValue
+  if (start > end) start = end
+  return { start, end }
+}
+
+// Keeps the pickers pointing at the same moment in time when the
+// person switches Day / Month / Year / Range, instead of jumping back to "now".
+function syncPickers(from) {
+  if (from === 'day' && selectedDay.value) {
+    selectedMonth.value = selectedDay.value.slice(0, 7)
+    selectedYear.value  = Number(selectedDay.value.slice(0, 4))
+  } else if (from === 'month' && selectedMonth.value) {
+    selectedYear.value = Number(selectedMonth.value.slice(0, 4))
+    selectedDay.value  = selectedMonth.value === currentMonthValue ? currentDayValue : `${selectedMonth.value}-01`
+  } else if (from === 'year') {
+    const y = selectedYear.value
+    selectedMonth.value = y === currentYear ? currentMonthValue : `${y}-01`
+    selectedDay.value   = y === currentYear ? currentDayValue   : `${y}-01-01`
+  } else if (from === 'range' && rangeEnd.value) {
+    // Leaving Range: land on the range's last day so the person stays in the same moment.
+    selectedDay.value   = rangeEnd.value
+    selectedMonth.value = rangeEnd.value.slice(0, 7)
+    selectedYear.value  = Number(rangeEnd.value.slice(0, 4))
+  }
+}
+
+/* keepPicker = true is used by the One / Range switch inside the dropdown:
+   the dropdown stays open and re-opens on the right grid. */
+function setMode(next, keepPicker = false) {
+  if (mode.value === next) return
+  if (!keepPicker) closePicker()
+  if (next === 'range') {
+    const span = spanOf(mode.value)
+    rangeStart.value = span.start
+    rangeEnd.value = span.end
+  }
+  syncPickers(mode.value)
+  if (next === 'day' || next === 'month' || next === 'year') lastUnit.value = next
+  mode.value = next
+  if (keepPicker && pickerOpen.value) initPickerView()
+}
+
+/* Unit buttons (Day / Month / Year). While a range is showing they keep it a
+   range and only change what it is made of. */
+function setUnit(u) {
+  if (unitNow.value === u) return
+  if (mode.value === 'range') return setRangeUnit(u)
+  return setMode(u)
+}
+
+/* One / Range switch (lives inside the dropdown). */
+function setSpan(kind, keepPicker = false) {
+  if (kind === 'range') {
+    if (mode.value === 'range') return
+    rangeUnit.value = unitNow.value || lastUnit.value
+    return setMode('range', keepPicker)
+  }
+  if (mode.value === 'range') return setMode(rangeUnit.value, keepPicker)
+}
+
+// Re-cuts the current range so it starts / ends on whole months or whole years.
+function setRangeUnit(u) {
+  if (rangeUnit.value === u) return
+  closePicker()
+  rangeUnit.value = u
+  let s = rangeStart.value
+  let e = rangeEnd.value
+  if (u === 'month') {
+    s = `${s.slice(0, 7)}-01`
+    e = lastDayOfMonth(e.slice(0, 7))
+  } else if (u === 'year') {
+    s = `${s.slice(0, 4)}-01-01`
+    e = `${e.slice(0, 4)}-12-31`
+  }
+  if (e > currentDayValue) e = currentDayValue
+  rangeStart.value = s
+  rangeEnd.value = e
+}
+
+function shiftPeriod(delta) {
+  if (delta > 0 && !canGoNext.value) return
+  if (delta < 0 && !canGoPrev.value) return
+
+  if (mode.value === 'year') {
+    selectedYear.value += delta
+  } else if (mode.value === 'month') {
+    const [yy, mm] = selectedMonth.value.split('-').map(Number)
+    selectedMonth.value = toMonthStr(new Date(yy, mm - 1 + delta, 1))
+  } else if (mode.value === 'range') {
+    // Slide the whole range by its own size, keeping it the same size.
+    const r = rangeShifted(delta)
+    rangeStart.value = r.start
+    rangeEnd.value = r.end
+  } else {
+    const d = new Date(`${selectedDay.value}T00:00:00`)
+    d.setDate(d.getDate() + delta)
+    selectedDay.value = toDayStr(d)
+  }
+}
+
+function goCurrent() {
+  selectedDay.value   = currentDayValue
+  selectedMonth.value = currentMonthValue
+  selectedYear.value  = currentYear
+}
+
+// Show every receipt, whatever the date.
+function setAll() {
+  closePicker(true)
+  if (mode.value === 'all') return
+  if (unitNow.value) lastUnit.value = unitNow.value
+  mode.value = 'all'
+}
+
+// The inclusive day span being shown, or null for "All time".
+const periodRange = computed(() => {
+  if (mode.value === 'all') return null
+  if (mode.value === 'day') return { start: selectedDay.value, end: selectedDay.value }
+  if (mode.value === 'month') return { start: `${selectedMonth.value}-01`, end: lastDayOfMonth(selectedMonth.value) }
+  if (mode.value === 'year') return { start: `${selectedYear.value}-01-01`, end: `${selectedYear.value}-12-31` }
+  return { start: rangeStart.value, end: rangeEnd.value }
+})
+const periodKey = computed(() => (periodRange.value ? `${periodRange.value.start}_${periodRange.value.end}` : 'all'))
+
+const pickerLabel = computed(() => {
+  if (mode.value === 'all') return 'All time'
+  if (mode.value === 'year') return String(selectedYear.value)
+  if (mode.value === 'month') {
+    const [y, m] = (selectedMonth.value || currentMonthValue).split('-').map(Number)
+    return `${MONTH_NAMES[m - 1]} ${y}`
+  }
+  if (mode.value === 'range') return formatRangeLabel(rangeStart.value, rangeEnd.value)
+  const d = new Date(`${selectedDay.value || currentDayValue}T00:00:00`)
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+})
+// Shown in the "Showing" card and the empty state.
+const selectedPeriodLabel = computed(() => pickerLabel.value)
+
+/* ────────────────────────────────────────────────────────────
+   CALENDAR PICKER  (custom popover: days → months → years; same as Reports)
+   Day mode picks a day. Range of days: tap a start day, then an end day.
+   Range of months: the months grid, tap a start month, then an end month.
+   Range of years: the years grid. (Tapping an earlier one second just swaps
+   them.) The range is applied on the second tap. On phones it opens as a
+   bottom sheet (CSS only).
+──────────────────────────────────────────────────────────── */
+const PK_WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+const MONTH_NAMES = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString('en-US', { month: 'long' }))
+const MONTH_SHORT = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString('en-US', { month: 'short' }))
+
+const pickerOpen    = ref(false)
+const pickerView    = ref('months') // 'days' | 'months' | 'years'
+const browseYear    = ref(currentYear)
+const browseMonth   = ref(today.getMonth()) // 0-11
+const pickerRoot    = ref(null)
+const pickerTrigger = ref(null)
+
+// Range mode: first tap (waiting for the end) and the cell under the cursor for the live preview.
+// Holds 'YYYY-MM-DD' for days, 'YYYY-MM' for months and 'YYYY' for years.
+const pkDraftStart = ref(null)
+const pkHoverKey   = ref(null)
+
+const pickerDaysMode = computed(() => mode.value === 'day' || (mode.value === 'range' && rangeUnit.value === 'day'))
+const rangeOfMonths  = computed(() => mode.value === 'range' && rangeUnit.value === 'month')
+const rangeOfYears   = computed(() => mode.value === 'range' && rangeUnit.value === 'year')
+
+// Show the From / To boxes only on the grid where the range is actually picked.
+const showRangeHead = computed(() =>
+  mode.value === 'range' && (
+    rangeUnit.value === 'month' ? pickerView.value === 'months'
+    : rangeUnit.value === 'year' ? pickerView.value === 'years'
+    : pickerView.value === 'days'
+  )
+)
+const pkHintText = computed(() => {
+  const draft = !!pkDraftStart.value
+  if (rangeUnit.value === 'year')  return draft ? 'Now tap the end year.' : 'Tap a start year, then an end year.'
+  if (rangeUnit.value === 'month') return draft ? 'Now tap the end month.' : 'Tap a start month, then an end month.'
+  return draft ? 'Now tap the end date.' : 'Tap a start date, then an end date.'
+})
+
+// Key kept while picking: 'YYYY' for years, 'YYYY-MM' for months, 'YYYY-MM-DD' otherwise.
+function pkKeyOf(dayStr) {
+  if (rangeUnit.value === 'year') return dayStr.slice(0, 4)
+  if (rangeUnit.value === 'month') return dayStr.slice(0, 7)
+  return dayStr
+}
+function pkFmt(key) {
+  if (rangeUnit.value === 'year') return key.slice(0, 4)
+  if (rangeUnit.value === 'month') return formatMonthKey(key.slice(0, 7))
+  return formatShortDate(key)
+}
+const pkRangeFrom = computed(() => pkFmt(pkDraftStart.value || pkKeyOf(rangeStart.value)))
+const pkRangeTo = computed(() => {
+  if (!pkDraftStart.value) return pkFmt(pkKeyOf(rangeEnd.value))
+  const h = pkHoverKey.value
+  const distinct = rangeUnit.value === 'day' ? h !== pkDraftStart.value : true
+  return h && distinct ? pkFmt(h) : 'Pick end'
+})
+
+// Sets the grid (days / months / years) the dropdown opens on for the current mode.
+// Also used when the One / Range switch changes the mode while the dropdown is open.
+function initPickerView() {
+  pkDraftStart.value = null
+  pkHoverKey.value = null
+  if (pickerDaysMode.value) {
+    const src = mode.value === 'range' ? (rangeEnd.value || currentDayValue) : (selectedDay.value || currentDayValue)
+    const [y, m] = src.split('-').map(Number)
+    browseYear.value = y
+    browseMonth.value = m - 1
+    pickerView.value = 'days'
+  } else if (rangeOfYears.value) {
+    browseYear.value = Number(rangeEnd.value.slice(0, 4))
+    pickerView.value = 'years'
+  } else if (mode.value === 'month' || mode.value === 'range') {
+    // Single month, or a range of months: open on the months grid.
+    const src = mode.value === 'range' ? (rangeEnd.value || currentDayValue) : (selectedMonth.value || currentMonthValue)
+    browseYear.value = Number(src.slice(0, 4))
+    pickerView.value = 'months'
+  } else {
+    browseYear.value = selectedYear.value
+    pickerView.value = 'years'
+  }
+}
+function openPicker() {
+  // From "All time", open on the last unit so there is a grid to pick from.
+  if (mode.value === 'all') setMode(lastUnit.value, true)
+  initPickerView()
+  pickerOpen.value = true
+}
+function closePicker(refocus = false) {
+  if (!pickerOpen.value) return
+  pickerOpen.value = false
+  pkDraftStart.value = null
+  pkHoverKey.value = null
+  if (refocus) nextTick(() => pickerTrigger.value && pickerTrigger.value.focus())
+}
+function togglePicker() { pickerOpen.value ? closePicker() : openPicker() }
+
+function onDocPointer(e) {
+  if (pickerOpen.value && pickerRoot.value && !pickerRoot.value.contains(e.target)) {
+    pickerOpen.value = false
+    pkDraftStart.value = null
+    pkHoverKey.value = null
+  }
+}
+
+const pkTitle = computed(() => {
+  if (pickerView.value === 'days')   return `${MONTH_NAMES[browseMonth.value]} ${browseYear.value}`
+  if (pickerView.value === 'months') return String(browseYear.value)
+  return `${minYear} – ${currentYear}`
+})
+const pkCanPrev = computed(() => {
+  if (pickerView.value === 'days')   return browseYear.value * 12 + browseMonth.value > minYear * 12
+  if (pickerView.value === 'months') return browseYear.value > minYear
+  return false
+})
+const pkCanNext = computed(() => {
+  if (pickerView.value === 'days')   return browseYear.value * 12 + browseMonth.value < currentYear * 12 + today.getMonth()
+  if (pickerView.value === 'months') return browseYear.value < currentYear
+  return false
+})
+function pkShift(delta) {
+  if (delta < 0 && !pkCanPrev.value) return
+  if (delta > 0 && !pkCanNext.value) return
+  if (pickerView.value === 'days') {
+    const d = new Date(browseYear.value, browseMonth.value + delta, 1)
+    browseYear.value = d.getFullYear()
+    browseMonth.value = d.getMonth()
+  } else if (pickerView.value === 'months') {
+    browseYear.value += delta
+  }
+}
+// Clicking the title zooms out: days → months → years.
+function pkUp() {
+  if (pickerView.value === 'days') pickerView.value = 'months'
+  else if (pickerView.value === 'months') pickerView.value = 'years'
+}
+
+// Hover previews (only while waiting for the end of a range).
+function pkHover(key) {
+  if (mode.value !== 'range' || rangeUnit.value !== 'day' || !pkDraftStart.value) return
+  pkHoverKey.value = key
+}
+function pkHoverMonth(key) {
+  if (!rangeOfMonths.value || !pkDraftStart.value) return
+  pkHoverKey.value = key
+}
+function pkHoverYear(y) {
+  if (!rangeOfYears.value || !pkDraftStart.value) return
+  pkHoverKey.value = y === null || y === undefined ? null : String(y)
+}
+
+const pkDayCells = computed(() => {
+  const y = browseYear.value
+  const m = browseMonth.value
+  const count = new Date(y, m + 1, 0).getDate()
+  const lead = new Date(y, m, 1).getDay()
+  const out = Array(lead).fill(null)
+  const rangeMode = mode.value === 'range'
+
+  // Range mode: the band to paint. While waiting for the end it follows the cursor.
+  let ra = ''
+  let rb = ''
+  if (rangeMode) {
+    if (pkDraftStart.value) {
+      const x = pkDraftStart.value
+      const h = pkHoverKey.value || x
+      ra = h < x ? h : x
+      rb = h < x ? x : h
+    } else {
+      ra = rangeStart.value
+      rb = rangeEnd.value
+    }
+  }
+
+  for (let d = 1; d <= count; d++) {
+    const key = `${y}-${pad(m + 1)}-${pad(d)}`
+    out.push({
+      key, d,
+      title: new Date(y, m, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+      future: key > currentDayValue,
+      today: key === currentDayValue,
+      selected: rangeMode ? key === ra || key === rb : (mode.value === 'day' && key === selectedDay.value),
+      inRange: rangeMode && key > ra && key < rb,
+      edge: rangeMode && ra !== rb ? (key === ra ? 'start' : key === rb ? 'end' : '') : '',
+    })
+  }
+  return out
+})
+const pkMonthCells = computed(() => {
+  // Range of months: paint the band between the two end months (follows the cursor after the first tap).
+  let ra = ''
+  let rb = ''
+  if (rangeOfMonths.value) {
+    if (pkDraftStart.value) {
+      const x = pkDraftStart.value
+      const h = pkHoverKey.value || x
+      ra = h < x ? h : x
+      rb = h < x ? x : h
+    } else {
+      ra = rangeStart.value.slice(0, 7)
+      rb = rangeEnd.value.slice(0, 7)
+    }
+  }
+  return MONTH_SHORT.map((label, m) => {
+    const key = `${browseYear.value}-${pad(m + 1)}`
+    const selected =
+      mode.value === 'month' ? key === selectedMonth.value
+      : mode.value === 'day' ? (selectedDay.value || '').startsWith(key)
+      : mode.value === 'range'
+        ? (rangeOfMonths.value ? key === ra || key === rb : (key >= (rangeStart.value || '').slice(0, 7) && key <= (rangeEnd.value || '').slice(0, 7)))
+      : false
+    return {
+      key, m, label,
+      title: `${MONTH_NAMES[m]} ${browseYear.value}`,
+      future: key > currentMonthValue,
+      today: key === currentMonthValue,
+      selected,
+      inRange: rangeOfMonths.value && key > ra && key < rb,
+      edge: rangeOfMonths.value && ra !== rb ? (key === ra ? 'start' : key === rb ? 'end' : '') : '',
+    }
+  })
+})
+const pkYearCells = computed(() => {
+  // Range of years: paint the band between the two end years (follows the cursor after the first tap).
+  let ra = 0
+  let rb = 0
+  if (rangeOfYears.value) {
+    if (pkDraftStart.value) {
+      const x = Number(pkDraftStart.value)
+      const h = Number(pkHoverKey.value || x)
+      ra = Math.min(h, x)
+      rb = Math.max(h, x)
+    } else {
+      ra = Number(rangeStart.value.slice(0, 4))
+      rb = Number(rangeEnd.value.slice(0, 4))
+    }
+  }
+  return [...yearOptions].reverse().map(y => ({
+    y,
+    today: y === currentYear,
+    selected: rangeOfYears.value ? y === ra || y === rb : mode.value === 'year' ? y === selectedYear.value : y === browseYear.value,
+    inRange: rangeOfYears.value && y > ra && y < rb,
+    edge: rangeOfYears.value && ra !== rb ? (y === ra ? 'start' : y === rb ? 'end' : '') : '',
+  }))
+})
+
+function pkPickDay(key) {
+  if (mode.value === 'range') {
+    // First tap = start, second tap = end (earlier one second just swaps them).
+    if (!pkDraftStart.value) {
+      pkDraftStart.value = key
+      pkHoverKey.value = key
+      return
+    }
+    const a = pkDraftStart.value
+    rangeStart.value = key < a ? key : a
+    rangeEnd.value = key < a ? a : key
+    closePicker(true)
+    return
+  }
+  selectedDay.value = key
+  closePicker(true)
+}
+function pkPickMonth(m) {
+  if (rangeOfMonths.value) {
+    // First tap = start month, second tap = end month: whole months, never past today.
+    const key = `${browseYear.value}-${pad(m + 1)}`
+    if (!pkDraftStart.value) {
+      pkDraftStart.value = key
+      pkHoverKey.value = key
+      return
+    }
+    const a = pkDraftStart.value
+    const lo = key < a ? key : a
+    const hi = key < a ? a : key
+    let e = lastDayOfMonth(hi)
+    if (e > currentDayValue) e = currentDayValue
+    rangeStart.value = `${lo}-01`
+    rangeEnd.value = e
+    closePicker(true)
+    return
+  }
+  if (pickerDaysMode.value) {
+    // Day / range of days: choosing a month just opens its days.
+    browseMonth.value = m
+    pickerView.value = 'days'
+    return
+  }
+  selectedMonth.value = `${browseYear.value}-${pad(m + 1)}`
+  closePicker(true)
+}
+function pkPickYear(y) {
+  if (rangeOfYears.value) {
+    // First tap = start year, second tap = end year: whole years, never past today.
+    const key = String(y)
+    if (!pkDraftStart.value) {
+      pkDraftStart.value = key
+      pkHoverKey.value = key
+      return
+    }
+    const a = Number(pkDraftStart.value)
+    const lo = Math.min(a, y)
+    const hi = Math.max(a, y)
+    let e = `${hi}-12-31`
+    if (e > currentDayValue) e = currentDayValue
+    rangeStart.value = `${lo}-01-01`
+    rangeEnd.value = e
+    closePicker(true)
+    return
+  }
+  if (mode.value === 'year') {
+    selectedYear.value = y
+    closePicker(true)
+    return
+  }
+  // Day / Month / Range of days or months: choosing a year opens its months.
+  browseYear.value = y
+  if (pickerDaysMode.value && y === currentYear && browseMonth.value > today.getMonth()) browseMonth.value = today.getMonth()
+  pickerView.value = 'months'
+}
+function pkGoCurrent() {
+  closePicker(true)
+  goCurrent()
+}
+function pkAllTime() { setAll() }
 
 /* ────────────────────────────────────────────────────────────
    SEARCH
@@ -740,15 +1545,14 @@ function segments(text) {
 function clearSearch() { search.value = ''; searchInput.value?.focus() }
 
 /* "/" jumps to the search box from anywhere (unless typing in a field).
-   Esc closes the phone sort menu first. */
+   Esc closes the date picker / the phone sort menu first. */
 function onGlobalKey(e) {
-  if (e.key === 'Escape' && sortOpen.value) {
-    closeSort()
-    sortTrigger.value?.focus()
-    return
+  if (e.key === 'Escape') {
+    if (pickerOpen.value) { closePicker(true); return }
+    if (sortOpen.value) { closeSort(); sortTrigger.value?.focus(); return }
   }
   if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
-  if (sortOpen.value) return
+  if (sortOpen.value || pickerOpen.value) return
   const tag = document.activeElement?.tagName
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return
   e.preventDefault()
@@ -759,11 +1563,12 @@ function onGlobalKey(e) {
    FILTER + SORT + PAGE
 ──────────────────────────────────────────────────────────── */
 const filteredSales = computed(() => {
-  const now = new Date()
   if (isSearching.value) {
     return sales.value.filter(s => tokens.value.every(t => matchToken(s, t)))
   }
-  return sales.value.filter(s => inPeriod(s._date, selectedPeriod.value, now))
+  const r = periodRange.value
+  if (!r) return sales.value
+  return sales.value.filter(s => s._day && s._day >= r.start && s._day <= r.end)
 })
 
 const sortKey = ref('date')
@@ -886,8 +1691,8 @@ const pagedSales = computed(() => {
   const start = (page.value - 1) * pageSize.value
   return sortedSales.value.slice(start, start + pageSize.value)
 })
-const rangeStart = computed(() => (sortedSales.value.length ? (page.value - 1) * pageSize.value + 1 : 0))
-const rangeEnd   = computed(() => Math.min(page.value * pageSize.value, sortedSales.value.length))
+const rangeStartN = computed(() => (sortedSales.value.length ? (page.value - 1) * pageSize.value + 1 : 0))
+const rangeEndN   = computed(() => Math.min(page.value * pageSize.value, sortedSales.value.length))
 
 // Page buttons: 1 … 4 5 6 … 12  (with "…" gaps for long lists), same as Product List
 const pageItems = computed(() => {
@@ -929,7 +1734,7 @@ const statusHint = computed(() => {
 })
 
 /* Back to page 1 whenever the result set changes. */
-watch([search, selectedPeriod, sortKey, sortDir, pageSize], () => { page.value = 1 })
+watch([search, periodKey, sortKey, sortDir, pageSize], () => { page.value = 1 })
 
 /* ────────────────────────────────────────────────────────────
    SELECTION (applies to the rows on the current page only,
@@ -952,7 +1757,7 @@ function toggleOne(id) {
 }
 // Used by the floating bar's Cancel button.
 function clearSelection() { selectedSales.value = [] }
-watch([search, selectedPeriod, sortKey, sortDir, pageSize, page], () => { selectedSales.value = [] })
+watch([search, periodKey, sortKey, sortDir, pageSize, page], () => { selectedSales.value = [] })
 
 /* Click anywhere on a row to open it (checkbox / link clicks keep their own behavior). */
 function onRowClick(e, sale) {
@@ -973,7 +1778,14 @@ async function applyHighlightFromQuery() {
   if (!match) return
 
   search.value = ''
-  selectedPeriod.value = periodContaining(match._date)
+  // If the receipt is outside the period being shown, jump to the month it belongs to.
+  const r = periodRange.value
+  if (r && !(match._day && match._day >= r.start && match._day <= r.end) && match._day) {
+    selectedMonth.value = match._day.slice(0, 7)
+    syncPickers('month')
+    lastUnit.value = 'month'
+    mode.value = 'month'
+  }
   await nextTick() // let the filter watchers settle before jumping to the right page
 
   const idx = sortedSales.value.findIndex(s => s.SaleID === match.SaleID)
@@ -990,21 +1802,18 @@ async function applyHighlightFromQuery() {
 /* ────────────────────────────────────────────────────────────
    LIFECYCLE
 ──────────────────────────────────────────────────────────── */
-function handleClickOutside(e) {
-  if (!e.target.closest('.period-dropdown')) periodDropdown.value = false
-}
 // Re-measure the pinned block when its height can change.
 watch([loading, isSearching], () => nextTick(syncSticky))
 
 onMounted(async () => {
-  document.addEventListener('click', handleClickOutside)
+  document.addEventListener('pointerdown', onDocPointer)
   window.addEventListener('keydown', onGlobalKey)
   nextTick(setupSticky)   // pin the cards / search / period to the very top
   await loadSales()
   applyHighlightFromQuery()
 })
 onUnmounted(() => {
-  document.removeEventListener('click', handleClickOutside)
+  document.removeEventListener('pointerdown', onDocPointer)
   window.removeEventListener('keydown', onGlobalKey)
   window.removeEventListener('resize', closeSort)
   window.removeEventListener('scroll', onScrollClose, true)
@@ -1076,7 +1885,8 @@ async function confirmDelete() {
        ≥1500px  large screens (roomier gaps and side padding)
        ≤1100px  tablet landscape (tighter shell bleed, 2 × 2 cards)
        ≤900px   tablet / phone: only the slim toolbar is pinned, cards scroll away
-       ≤700px   phone: edge-to-edge, 44px touch targets, receipt cards instead of a table
+       ≤700px   phone: edge-to-edge, 44px touch targets, receipt cards instead of a table,
+                date picker opens as a bottom sheet
        ≤380px   very narrow phones -->
 <style scoped>
 /* ── TOKEN BRIDGE ── */
@@ -1103,19 +1913,22 @@ async function confirmDelete() {
   --radius: 16px;
   --sp-ease: cubic-bezier(.16, 1, .3, 1);
 
-  /* ── SPACE TUNING (same values as Product List, Home, Reports, Inventory Logs) ──
+  /* ── SPACE TUNING (same top spacing as the Add / Edit / Details pages) ──
      The app shell (Layout.vue) adds its own padding around every page.
      --bleed-x / --bleed-y let this page reclaim part of that padding
      (left, right and top) on EVERY screen size; each breakpoint below sets
      its own values. --sp-pad-x is the page's own inner side padding.
-     Raise a bleed value to push content closer to the edge; lower it (or set
-     it to 0px) if content ever touches the sidebar, top bar or screen edge.
+
+     Top spacing = the shell's own 4px padding + page padding-top (16px) minus
+     --bleed-y (10px) = the header starts ~10px below the top bar, so the
+     "New Sale" button (taller than the title) is fully visible, not clipped.
+     Raise --bleed-y to move the page up, lower it to move the page down.
 
      IMPORTANT: do NOT add `max-width: 100%` to .sales-page. It caps the width
      at the shell's content box, so the negative side margins below can no
      longer stretch the page and a strip is left empty. */
   --bleed-x: 30px;
-  --bleed-y: 30px;
+  --bleed-y: 10px;
   --sp-gap: 12px;
   --sp-pad-x: 24px;
 
@@ -1126,7 +1939,7 @@ async function confirmDelete() {
   min-height: 100%;
   overflow-x: clip;            /* never scrolls sideways (clip keeps sticky working) */
   background: var(--sp-bg);
-  padding: 8px max(var(--sp-pad-x), env(safe-area-inset-right)) 40px max(var(--sp-pad-x), env(safe-area-inset-left));
+  padding: 16px max(var(--sp-pad-x), env(safe-area-inset-right)) 40px max(var(--sp-pad-x), env(safe-area-inset-left));
   margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0;
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--sp-gap);
@@ -1255,42 +2068,175 @@ html[data-theme="dark"] .btn--danger:hover { background: rgba(244,63,94,.20); }
 .link-btn { background: none; border: none; padding: 0; margin-left: auto; font: inherit; font-weight: 600; color: var(--sp-accent); cursor: pointer; }
 .link-btn:hover { text-decoration: underline; }
 
-/* PERIOD DROPDOWN (same look as the Product List category select) */
-.period-dropdown-wrap { position: relative; display: inline-block; transition: opacity .18s; }
-.period-dropdown-wrap--muted { opacity: .55; }
-.period-trigger {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 38px; padding: 0 14px;
-  border: 1.5px solid var(--sp-border-strong); border-radius: 10px;
-  background: var(--sp-surface); color: var(--sp-text-secondary);
-  font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
-  transition: border-color .18s, background-color .22s, color .22s, box-shadow .18s;
+/* ── PERIOD CONTROLS (same look as the Reports period bar) ── */
+.period-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; transition: opacity .18s; }
+.period-group--muted { opacity: .55; }
+.period-nav { display: flex; align-items: center; gap: 6px; }
+
+.seg {
+  display: inline-flex; gap: 2px; padding: 3px; height: 38px;
+  background: var(--sp-surface-sunken);
+  border: 1px solid var(--sp-border);
+  border-radius: 11px;
 }
-.period-trigger:hover { border-color: var(--sp-accent-border); }
-.period-trigger[aria-expanded="true"] { border-color: var(--sp-accent); box-shadow: 0 0 0 3px var(--sp-ring); }
-.period-trigger:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
-.period-trigger-ico { font-size: 12px; color: var(--sp-accent); }
-.period-trigger-label { font-weight: 600; color: var(--sp-text-faint); font-size: 12px; }
-.period-trigger-val   { font-weight: 700; color: var(--sp-text-primary); transition: color .22s; }
-.period-caret { font-size: 10px; color: var(--sp-text-faint); transition: transform .2s; }
-.period-caret--open { transform: rotate(180deg); }
-.period-menu {
-  position: absolute; top: calc(100% + 8px); right: 0;
-  width: 200px; background: var(--sp-surface); border: 1px solid var(--sp-border);
-  border-radius: 13px; box-shadow: var(--c-shadow-lg); z-index: 100; padding: 5px; overflow: hidden;
+.seg-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; cursor: pointer;
+  font-family: inherit; font-size: 12.5px; font-weight: 600;
+  color: var(--sp-text-muted);
+  padding: 0 14px; border-radius: 8px; white-space: nowrap;
+  transition: background-color .16s ease, color .16s ease;
 }
-.period-menu-item {
-  display: flex; align-items: center; width: 100%;
-  padding: 9px 10px; font-size: 13px; font-weight: 500;
-  color: var(--sp-text-secondary); background: none; border: none; border-radius: 8px;
-  cursor: pointer; text-align: left; font-family: inherit;
-  transition: background-color .15s, color .15s;
+.seg-btn:hover:not(.seg-btn--active):not(:disabled) { color: var(--sp-text-primary); }
+.seg-btn--active { background: var(--sp-accent); color: #fff; }
+.seg-btn:disabled { opacity: .4; cursor: not-allowed; }
+.seg--sm { height: auto; }
+.seg--sm .seg-btn { padding: 5px 12px; font-size: 12px; }
+
+.icon-btn {
+  width: 38px; height: 38px; border-radius: 10px; cursor: pointer; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--sp-border-strong);
+  background: var(--sp-surface-sunken);
+  color: var(--sp-text-secondary);
+  font-size: 12px;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
-.period-menu-item:hover { background: var(--sp-surface-raised); color: var(--sp-text-primary); }
-.period-menu-item--active { color: var(--sp-accent); font-weight: 700; background: var(--sp-accent-soft); }
-.period-check { font-size: 10px; margin-right: 8px; color: var(--sp-accent); }
-.dropdown-fade-enter-active, .dropdown-fade-leave-active { transition: opacity .15s ease, transform .15s ease; }
-.dropdown-fade-enter-from, .dropdown-fade-leave-to { opacity: 0; transform: translateY(-6px); }
+.icon-btn:hover:not(:disabled) { border-color: var(--sp-accent-border); color: var(--sp-text-primary); background: var(--sp-surface-raised); }
+.icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ── CALENDAR PICKER ── */
+.picker { position: relative; }
+.picker-backdrop { display: none; }
+.pk-grab { display: none; }
+.picker-trigger {
+  display: inline-flex; align-items: center; gap: 10px;
+  height: 38px; min-width: 200px; padding: 0 12px 0 13px;
+  border: 1.5px solid var(--sp-border-strong);
+  background: var(--sp-surface);
+  border-radius: 11px;
+  font-family: inherit; font-size: 13.5px; font-weight: 700;
+  color: var(--sp-text-primary);
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.picker-trigger > span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.picker-ico { font-size: 13px; color: var(--sp-accent); }
+.picker-caret { font-size: 10px; color: var(--sp-text-muted); transition: transform .22s var(--sp-ease); }
+.picker-trigger:hover { border-color: var(--sp-accent-border); background: var(--sp-surface-raised); }
+.picker-trigger:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
+.picker-trigger--open { border-color: var(--sp-accent); box-shadow: 0 0 0 3px var(--sp-accent-soft); }
+.picker-trigger--open .picker-caret { transform: rotate(180deg); }
+
+/* Compact dropdown: never taller than the screen (scrolls inside itself as a last resort). */
+.picker-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
+  width: 272px; max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 120px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 16px;
+  box-shadow: 0 24px 48px -18px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.14);
+  transform-origin: top left;
+  scrollbar-width: thin;
+}
+/* On wide screens the picker sits at the right end of the toolbar: open it leftwards. */
+@media (min-width: 1001px) {
+  .picker-pop { left: auto; right: 0; transform-origin: top right; }
+}
+.pop-enter-active, .pop-leave-active { transition: opacity .16s ease, transform .2s var(--sp-ease); }
+.pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-6px) scale(.97); }
+
+/* One / Range switch inside the dropdown: full width, equal halves */
+.pk-span { display: flex; width: 100%; margin-bottom: 8px; }
+.pk-span .seg-btn { flex: 1; text-align: center; padding: 5px 6px; font-size: 12px; }
+
+/* Range picker: From → To boxes + hint */
+.pk-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.pk-range-box {
+  min-width: 0; padding: 5px 9px;
+  border: 1px solid var(--sp-border); border-radius: 9px;
+  background: var(--sp-surface-sunken);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.pk-range-box span { display: block; font-size: 9.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--sp-text-faint); }
+.pk-range-box strong { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 700; color: var(--sp-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-range-box--active { border-color: var(--sp-accent); box-shadow: 0 0 0 3px var(--sp-accent-soft); }
+.pk-hint { margin: 0 0 8px; font-size: 11.5px; line-height: 1.35; font-weight: 600; color: var(--sp-text-muted); }
+
+.pk-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.pk-nav {
+  width: 28px; height: 28px; flex-shrink: 0; border-radius: 9px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid transparent; background: var(--sp-surface-sunken);
+  color: var(--sp-text-secondary); font-size: 10.5px;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.pk-nav:hover:not(:disabled) { background: var(--sp-accent-soft); color: var(--sp-accent); border-color: var(--sp-accent-border); }
+.pk-nav:disabled { opacity: .35; cursor: not-allowed; }
+.pk-nav--hide { visibility: hidden; }
+.pk-title {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 28px; border: none; border-radius: 9px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -.01em;
+  color: var(--sp-text-primary);
+  transition: background-color .15s ease;
+}
+.pk-title i { font-size: 9px; color: var(--sp-text-muted); }
+.pk-title:hover:not(:disabled) { background: var(--sp-surface-raised); }
+.pk-title:disabled { cursor: default; }
+
+.pk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.pk-dow { text-align: center; padding: 2px 0 4px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--sp-text-faint); }
+.pk-blank { display: block; }
+.pk-day {
+  position: relative; height: 31px; min-width: 0; padding: 0;
+  border: 1px solid transparent; border-radius: 9px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--sp-text-primary);
+  transition: background-color .14s ease, color .14s ease, border-color .14s ease, transform .14s var(--sp-ease);
+}
+
+.pk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.pk-cell {
+  position: relative; height: 38px; padding: 0;
+  border: 1px solid transparent; border-radius: 10px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--sp-text-primary);
+  transition: background-color .14s ease, color .14s ease, border-color .14s ease, transform .14s var(--sp-ease);
+}
+
+.pk-day:hover:not(:disabled):not(.pk-on),
+.pk-cell:hover:not(:disabled):not(.pk-on) { background: var(--sp-accent-soft); color: var(--sp-accent); transform: scale(1.05); }
+.pk-day:focus-visible, .pk-cell:focus-visible, .pk-nav:focus-visible, .pk-title:focus-visible,
+.pk-link:focus-visible, .seg-btn:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 2px; }
+.pk-day:disabled, .pk-cell:disabled { opacity: .28; cursor: not-allowed; }
+.pk-today { border-color: var(--sp-accent-border); color: var(--sp-accent); }
+.pk-today::after {
+  content: ''; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: var(--sp-accent);
+}
+.pk-on { background: var(--sp-accent); border-color: var(--sp-accent); color: #fff; box-shadow: 0 6px 14px -6px var(--sp-accent); }
+.pk-on::after { background: #fff; }
+/* Range band: soft fill between the two end days / months / years */
+.pk-mid { background: var(--sp-accent-soft); border-radius: 6px; color: var(--sp-text-primary); }
+.pk-edge-s { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+.pk-edge-e { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
+
+.pk-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--sp-border); }
+.pk-foot-end { display: inline-flex; align-items: center; gap: 2px; }
+.pk-link {
+  display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 700; color: var(--sp-accent);
+  padding: 4px 8px; border-radius: 8px;
+  transition: background-color .15s ease;
+}
+.pk-link i { font-size: 11px; }
+.pk-link:hover:not(:disabled) { background: var(--sp-accent-soft); }
+.pk-link:disabled { opacity: .4; cursor: default; }
+.pk-link--muted { color: var(--sp-text-muted); }
+.pk-link--muted:hover:not(:disabled) { background: var(--sp-surface-raised); color: var(--sp-text-primary); }
 
 /* TABLE CARD */
 .table-card {
@@ -1655,7 +2601,7 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
    RESPONSIVE
    --bleed-x / --bleed-y reclaim the shell's padding at every size,
    --sp-pad-x is the page's own inner side padding. These are the SAME
-   values the Product List uses at every breakpoint.
+   values the Add / Edit / Details pages use at every breakpoint.
 ══════════════════════════════════════════════════════════ */
 
 /* ── Large screens: more breathing room ── */
@@ -1680,7 +2626,7 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
 
 /* ── Tablet landscape ── */
 @media (max-width: 1100px) {
-  .sales-page { --bleed-x: 22px; --bleed-y: 24px; }
+  .sales-page { --bleed-x: 22px; --bleed-y: 16px; }
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1693,8 +2639,6 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
     position: sticky; top: var(--sticky-top); z-index: 30;
     box-shadow: 0 0 0 6px var(--sp-bg), var(--c-shadow-sm);
   }
-  /* keep the open period menu above the table rows */
-  .period-dropdown-wrap { position: relative; }
 }
 
 /* ── Back-to-top button (tablet portrait and phones) ── */
@@ -1728,21 +2672,26 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
   .back-top:active { transform: scale(.94); }
   /* sit above the floating selection bar while receipts are selected */
   .sales-page--has-bar .back-top { --back-top-bottom: 84px; }
+  /* never sit on top of the date picker's bottom sheet */
+  .sales-page--picker .back-top { display: none; }
 }
 
 /* ── Tablet portrait ── */
 @media (max-width: 900px) {
-  .sales-page { --sp-pad-x: 16px; --sp-gap: 12px; padding-top: 8px; padding-bottom: 32px; }
+  .sales-page { --sp-pad-x: 16px; --sp-gap: 12px; padding-bottom: 32px; }
   .sales-page--has-bar { padding-bottom: 110px; }
+  .period-group { width: 100%; justify-content: space-between; }
+  .period-nav { flex: 1; min-width: 0; justify-content: flex-end; }
+  .picker { flex: 0 1 auto; }
 }
 
 /* ── Phone ──
-   Goals (same as Product List): edge-to-edge layout that uses the shell's top and side
-   padding, a slim pinned toolbar, big touch targets (≥ 40px), and receipt cards instead of a table. */
+   Goals (same as Product List / Reports): edge-to-edge layout that uses the shell's top and side
+   padding, a slim pinned toolbar, big touch targets (≥ 40px), receipt cards instead of a table,
+   and the date picker as a bottom sheet. */
 @media (max-width: 700px) {
   .sales-page {
     --bleed-x: 16px; --bleed-y: 12px; --sp-pad-x: 12px; --sp-gap: 10px;
-    padding-top: 12px;
     padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   }
   .sales-page--has-bar { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
@@ -1762,17 +2711,44 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
   .kpi-value--text { font-size: 15px; }
   .kpi-hint { font-size: 11px; }
 
-  /* Pinned toolbar: search on top, period underneath, 44px touch targets */
+  /* Pinned toolbar: search on top, then Day / Month / Year, then ‹ date › (44px touch targets) */
   .toolbar { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; }
   .search-field { flex-basis: auto; }
   .search-input { height: 44px; font-size: 16px; }   /* 16px stops iOS zoom */
   .search-kbd { display: none; }
-  .period-dropdown-wrap { width: 100%; }
-  .period-trigger { width: 100%; height: 44px; font-size: 14px; }
-  .period-trigger .period-caret { margin-left: auto; }
-  .period-menu { left: 0; right: 0; width: auto; }
-  .period-menu-item { padding: 12px 12px; font-size: 14px; }
+  .period-group { flex-direction: column; align-items: stretch; gap: 8px; }
+  .seg { width: 100%; height: 44px; }
+  .seg-btn { flex: 1; font-size: 13px; padding: 0 6px; }
+  .period-nav { width: 100%; gap: 8px; justify-content: stretch; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 11px; font-size: 13px; }
+  .picker { flex: 1; min-width: 0; }
+  .picker-trigger { width: 100%; min-width: 0; height: 44px; font-size: 14px; }
   .search-note { border-radius: 12px; }
+
+  /* Calendar picker becomes a compact bottom sheet with a dimmed backdrop */
+  .picker-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 50;
+    background: rgba(8, 10, 16, .5);
+  }
+  .picker-pop {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60;
+    width: auto; max-width: none; max-height: 82vh; overflow-y: auto;
+    padding: 8px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-radius: 20px 20px 0 0; border-bottom: none;
+    box-shadow: 0 -18px 50px -12px rgba(0,0,0,.45);
+    transform-origin: bottom center;
+  }
+  .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(32px); }
+  .pk-grab { display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 4px; background: var(--sp-border-strong); }
+  .pk-span { margin-bottom: 8px; }
+  .pk-span .seg-btn { padding: 8px 6px; font-size: 13px; }
+  .pk-nav { width: 34px; height: 34px; font-size: 11.5px; }
+  .pk-title { height: 34px; font-size: 14.5px; }
+  .pk-days { gap: 3px; }
+  .pk-day { height: 38px; font-size: 13.5px; }
+  .pk-cell { height: 44px; font-size: 14px; }
+  .pk-link { padding: 8px 10px; font-size: 13px; }
+  .pk-range-box strong { font-size: 13px; }
 
   /* Table card: flat list of receipt cards */
   .table-card { border-radius: 14px; }
@@ -1886,16 +2862,22 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
   .kpi-card { padding: 9px; }
   .data-table tbody tr.row-click { padding: 12px 10px; column-gap: 10px; }
   .mobile-tools { padding: 8px 10px; }
-  .period-trigger-label { display: none; }
+  .seg-btn { font-size: 12.5px; }
+  .picker-trigger { font-size: 13px; }
 }
 
 /* ── Landscape phones: keep the pinned toolbar short ── */
 @media (max-height: 520px) and (orientation: landscape) and (max-width: 1000px) {
   .toolbar { flex-direction: row; align-items: center; padding: 6px 10px; }
   .search-field { flex: 1 1 200px; }
-  .search-input, .period-trigger { height: 38px; }
-  .period-dropdown-wrap { width: auto; }
-  .period-trigger { width: auto; }
+  .search-input, .icon-btn, .picker-trigger { height: 38px; }
+  .icon-btn { width: 38px; }
+  .seg { height: 38px; width: auto; }
+  .period-group { flex-direction: row; align-items: center; width: auto; }
+  .period-nav { width: auto; }
+  .picker { flex: 0 1 auto; }
+  .picker-trigger { width: auto; min-width: 170px; }
+  .picker-pop { max-height: 92vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1905,5 +2887,6 @@ html[data-theme="dark"] .del-modal-icon { background: rgba(244,63,94,.14); color
   .back-top { transition: none; }
   .menu-enter-active, .menu-leave-active,
   .menu-enter-active .sort-menu, .menu-leave-active .sort-menu { transition: none; }
+  .pop-enter-active, .pop-leave-active { transition: none; }
 }
 </style>

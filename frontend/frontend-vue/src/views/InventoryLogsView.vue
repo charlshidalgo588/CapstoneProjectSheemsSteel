@@ -34,17 +34,12 @@
       </div>
 
       <!-- ══════════════ SCREEN HEADER ══════════════
-           .page-top uses display: contents, so its children sit directly inside
-           .inv-logs. On phones the export buttons live here (the sticky bar stays slim). -->
+           .page-top uses display: contents so its children sit directly inside .inv-logs.
+           On phones the export buttons live here so the pinned bar stays slim. -->
       <div class="page-top">
         <header class="page-header">
           <div class="page-heading">
             <h1 class="page-title">Inventory Logs</h1>
-            <p class="page-sub">
-              <span>{{ filterLabel || 'Loading…' }}</span>
-              <span v-if="periodMode === 'range'" class="chip chip--muted">{{ rangeStepText }}</span>
-              <span v-if="isCurrentPeriod" class="chip chip--live">In progress</span>
-            </p>
             <p v-if="lastUpdated && !isFiltering" class="page-updated">Updated {{ lastUpdated }}</p>
           </div>
 
@@ -52,7 +47,7 @@
           <div class="report-toolbar report-toolbar--header" role="group" aria-label="Export this report">
             <button type="button" class="rt-btn" @click="copyReport" :disabled="copyState === 'copying' || isFiltering">
               <i class="fa-solid" :class="copyState === 'copied' ? 'fa-check' : copyState === 'error' ? 'fa-triangle-exclamation' : 'fa-copy'"></i>
-              {{ copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Failed' : 'Copy' }}
+              {{ copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Copy failed' : 'Copy' }}
             </button>
             <button type="button" class="rt-btn" @click="exportCSV" :disabled="isFiltering">
               <i class="fa-solid" :class="csvState === 'done' ? 'fa-check' : 'fa-file-csv'"></i>
@@ -66,17 +61,14 @@
         </header>
       </div>
 
-      <!-- ══════════════ STICKY STACK ══════════════
-           Desktop: period bar AND summary cards stay together at the top while scrolling.
-           Tablet / phone: the stack dissolves (display: contents) and only the slim
-           period bar stays pinned; the cards scroll away with the page.
-           Sticky only works while the parent (.inv-logs) is tall, so this sits directly inside it. -->
-      <div class="sticky-stack" ref="stickyStack" :style="{ top: stickyTop + 'px', '--stack-top': stickyTop + 'px' }">
+      <!-- ══════════════ TOP BLOCK ══════════════
+           On screen only the period bar is pinned; the summary cards scroll away.
+           On paper this block holds the summary tiles. -->
+      <div class="top-block" ref="topBlock" :style="{ '--stack-top': stickyTop + 'px' }">
 
-        <!-- Print-only heading for the summary tiles -->
         <h2 class="section-title print-only print-sec-title">Inventory Activity Summary</h2>
 
-        <!-- PERIOD BAR: pick the unit (Day / Month / Year). "One / Range" lives inside the dropdown. -->
+        <!-- PERIOD BAR -->
         <div class="period-bar" ref="periodBar" role="group" aria-label="Report period">
           <div class="seg" role="group" aria-label="Group logs by">
             <button
@@ -87,9 +79,7 @@
               :class="{ 'seg-btn--active': activeUnit === m.key }"
               :aria-pressed="activeUnit === m.key"
               @click="setUnit(m.key)"
-            >
-              {{ m.label }}
-            </button>
+            >{{ m.label }}</button>
           </div>
 
           <div class="period-nav">
@@ -104,7 +94,7 @@
               <i class="fa-solid fa-chevron-left"></i>
             </button>
 
-            <!-- Custom calendar picker -->
+            <!-- Calendar picker -->
             <div class="picker" ref="pickerRoot">
               <button
                 ref="pickerTrigger"
@@ -128,7 +118,7 @@
                 <div v-if="pickerOpen" class="picker-pop" role="dialog" :aria-label="`Choose ${periodNoun}`">
                   <span class="pk-grab" aria-hidden="true"></span>
 
-                  <!-- One / Range switch (works for days, months and years) -->
+                  <!-- One / Range switch -->
                   <div class="seg seg--sm pk-span" role="group" :aria-label="`Show one ${activeUnit} or a range`">
                     <button
                       type="button"
@@ -146,7 +136,7 @@
                     >{{ rangeBtnLabel }}</button>
                   </div>
 
-                  <!-- Range mode: shows what is being picked (From → To) -->
+                  <!-- Range mode: From → To -->
                   <template v-if="showRangeHead">
                     <div class="pk-range">
                       <div class="pk-range-box" :class="{ 'pk-range-box--active': !pkDraftStart }">
@@ -174,7 +164,7 @@
                     </button>
                   </div>
 
-                  <!-- Days (Day mode picks a day, Range of days picks start → end) -->
+                  <!-- Days -->
                   <div v-if="pickerView === 'days'" class="pk-days" @mouseleave="pkHover(null)">
                     <span v-for="w in PK_WEEKDAYS" :key="w" class="pk-dow">{{ w }}</span>
                     <template v-for="(c, i) in pkDayCells" :key="i">
@@ -200,7 +190,7 @@
                     </template>
                   </div>
 
-                  <!-- Months (also the start → end picker for a range of months) -->
+                  <!-- Months -->
                   <div v-else-if="pickerView === 'months'" class="pk-grid" @mouseleave="pkHoverMonth(null)">
                     <button
                       v-for="c in pkMonthCells"
@@ -223,7 +213,7 @@
                     >{{ c.label }}</button>
                   </div>
 
-                  <!-- Years (also the start → end picker for a range of years) -->
+                  <!-- Years -->
                   <div v-else class="pk-grid" @mouseleave="pkHoverYear(null)">
                     <button
                       v-for="c in pkYearCells"
@@ -272,7 +262,7 @@
             <i class="fa-solid fa-rotate-left"></i>{{ currentLabel }}
           </button>
 
-          <!-- Right side: status text + Copy / CSV / Print (hidden on phones; see header) -->
+          <!-- Right side: status + Copy / CSV / Print (hidden on phones; see header) -->
           <div class="period-end">
             <div class="period-status" aria-live="polite">
               <span v-if="isFiltering" class="period-status-text period-status-text--busy">
@@ -298,8 +288,8 @@
           </div>
         </div>
 
-        <!-- SUMMARY CARDS (compact, clickable: each one jumps to its data) -->
-        <div class="kpi-strip">
+        <!-- SUMMARY CARDS: each one opens the data behind it -->
+        <div class="kpi-strip" :class="{ 'is-busy': isFiltering }">
           <button
             v-for="c in kpiCards"
             :key="c.key"
@@ -308,23 +298,30 @@
             :class="{ 'kpi-card--featured': c.featured, 'kpi-card--alert': c.alert }"
             :title="c.hint"
             :aria-label="`${c.label}: ${c.value}. ${c.hint}`"
-            @click="jumpTo(c.target, c.filter)"
+            @click="onKpiClick(c)"
           >
-            <div class="kpi-card-inner">
-              <div class="kpi-icon-wrap" :class="'kpi-icon-wrap--' + c.color"><i class="fa-solid" :class="c.icon"></i></div>
-              <div class="kpi-body">
-                <p class="kpi-label">{{ c.label }}</p>
-                <p class="kpi-value" :class="c.tone ? 'kpi-value--' + c.tone : ''">{{ c.value }}</p>
-              </div>
-            </div>
-            <div class="kpi-accent-bar" :class="'kpi-accent-bar--' + c.color"></div>
+            <span class="kpi-head">
+              <span class="kpi-icon-wrap" :class="'kpi-icon-wrap--' + c.color"><i class="fa-solid" :class="c.icon"></i></span>
+              <span class="kpi-label">{{ c.label }}</span>
+            </span>
+            <span class="kpi-value" :class="[c.tone ? 'kpi-value--' + c.tone : '', c.zero ? 'kpi-value--zero' : '']">{{ c.value }}</span>
+            <span class="kpi-hint">{{ c.action }}<i class="fa-solid fa-chevron-right"></i></span>
+            <span class="kpi-accent-bar" :class="'kpi-accent-bar--' + c.color"></span>
           </button>
         </div>
       </div>
 
-      <!-- SECTION JUMP BAR: the page is long, so every section is one tap away -->
+      <!-- SECTION JUMP BAR -->
       <nav class="section-nav" aria-label="Jump to a section">
-        <button v-for="n in sectionNav" :key="n.id" type="button" class="nav-chip" @click="jumpTo(n.id)">
+        <button
+          v-for="n in sectionNav"
+          :key="n.id"
+          type="button"
+          class="nav-chip"
+          :class="{ 'nav-chip--active': activeSection === n.id }"
+          :aria-current="activeSection === n.id ? 'true' : null"
+          @click="n.modal ? openHistory() : jumpTo(n.id)"
+        >
           <i class="fa-solid" :class="n.icon"></i>{{ n.label }}<span class="nav-count">{{ n.count }}</span>
         </button>
       </nav>
@@ -336,230 +333,396 @@
         <button type="button" class="link-btn" @click="refresh">Try again</button>
       </div>
 
-      <!-- Latest activity (screen only: the printed report lists every movement in the Full History section) -->
-      <div id="sec-latest" class="section section--screen sec-anchor">
-        <div class="card" :class="{ 'card--flash': flashId === 'sec-latest' }">
-          <div class="card-header">
-            <div class="card-head-main">
-              <span class="card-ico card-ico--blue"><i class="fa-solid fa-clock-rotate-left"></i></span>
-              <div>
-                <h2 class="card-title">Latest activity</h2>
-                <p class="card-sub">The most recent stock movements. Full History below has every movement, cut details and notes.</p>
+      <!-- ══════════ BENTO GRID ══════════
+           Wide screens:
+             row 1  Top adjusted (8)    | Period snapshot (4)
+             row 2  Latest (4)          | Extra services (8)
+           Smaller screens: one column. -->
+      <div class="bento" :class="{ 'is-busy': isFiltering }" :aria-busy="isFiltering">
+
+        <!-- ══════════ LATEST ACTIVITY ══════════ -->
+        <div id="sec-latest" class="section section--screen sec-anchor">
+          <div class="card" :class="{ 'card--flash': flashId === 'sec-latest' }">
+            <div class="card-header">
+              <div class="card-head-main">
+                <span class="card-ico card-ico--blue"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                <div>
+                  <h2 class="card-title">Latest activity</h2>
+                  <p class="card-sub">The most recent stock movements. Select one to see it in the history.</p>
+                </div>
+              </div>
+              <div class="card-head-end">
+                <button type="button" class="link-btn" @click="openHistory()"><i class="fa-solid fa-expand"></i>View all</button>
               </div>
             </div>
-            <button type="button" class="link-btn" @click="jumpTo('sec-logs', 'all')">View all history</button>
-          </div>
 
-          <ul v-if="feedItems.length" class="feed">
-            <li v-for="item in feedItems" :key="item.id" class="feed-item">
-              <span class="feed-ico" :class="'feed-ico--' + item.qty_info.tone"><i class="fa-solid" :class="feedIcon(item)"></i></span>
-              <div class="feed-main">
-                <p class="feed-name">{{ item.ProductName }}</p>
-                <p class="feed-meta">
-                  <span class="feed-type">{{ item.type_pill.label }}</span>
-                  <template v-if="item.VariantLabel"> · {{ item.VariantLabel }}</template>
-                  · {{ dateOnly(item.created_at) }}, {{ timeOnly(item.created_at) }}
-                </p>
+            <div class="card-body">
+              <ul v-if="feedGroups.length" class="feed">
+                <template v-for="g in feedGroups" :key="g.label">
+                <li class="feed-day">{{ g.label }}</li>
+                <li
+                  v-for="item in g.items"
+                  :key="item.id"
+                  class="feed-item"
+                  :class="'feed-item--' + item.qty_info.tone"
+                  role="button"
+                  tabindex="0"
+                  :title="'See ' + item.ProductName + ' in history'"
+                  @click="openHistory('all', item.ProductName)"
+                  @keydown.enter="openHistory('all', item.ProductName)"
+                >
+                  <div class="feed-main">
+                    <p class="feed-name">{{ item.ProductName }}</p>
+                    <p class="feed-meta">
+                      <span class="feed-type">{{ item.type_pill.label }}</span>
+                      <template v-if="item.VariantLabel"> · {{ item.VariantLabel }}</template>
+                      · {{ dateOnly(item.created_at) }}, {{ timeOnly(item.created_at) }}
+                    </p>
+                  </div>
+                  <div class="feed-qty">
+                    <span class="qty-main" :class="'qty-main--' + item.qty_info.tone">{{ item.qty_info.main }}</span>
+                    <span v-if="item.qty_info.caption" class="feed-cap">{{ item.qty_info.caption }}</span>
+                  </div>
+                </li>
+                </template>
+              </ul>
+              <div v-else class="empty-state">
+                <i class="fa-solid fa-inbox"></i>
+                <p>No activity in this period.</p>
+                <span>Try another date or a wider range.</span>
               </div>
-              <div class="feed-qty">
-                <span class="qty-main" :class="'qty-main--' + item.qty_info.tone">{{ item.qty_info.main }}</span>
-                <span v-if="item.qty_info.caption" class="feed-cap">{{ item.qty_info.caption }}</span>
-              </div>
-            </li>
-          </ul>
-          <p v-else class="il-empty">No activity in this period.</p>
-        </div>
-      </div>
-
-      <!-- Top Adjusted Products -->
-      <div id="sec-top" class="section sec-anchor">
-        <div class="card" :class="{ 'card--flash': flashId === 'sec-top' }">
-          <div class="card-header">
-            <div class="card-head-main">
-              <span class="card-ico card-ico--orange"><i class="fa-solid fa-ranking-star"></i></span>
-              <div>
-                <h2 class="card-title">Top Adjusted Products</h2>
-                <p class="card-sub">Products with the most stock movements in this period. Net is stock in minus stock out.</p>
-              </div>
-            </div>
-            <span class="card-count">{{ (topAdjustedProducts || []).length }} products</span>
-          </div>
-          <div class="table-wrap">
-            <table id="topAdjustedTable" class="data-table data-table--fixed data-table--stack">
-              <thead>
-                <tr>
-                  <th style="width:34%">Product</th>
-                  <th style="width:14%">Adjustments</th>
-                  <th style="width:17%">Stock In</th>
-                  <th style="width:17%">Stock Out</th>
-                  <th style="width:18%">Net</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="item in topAdjustedProducts" :key="item.ProductID ?? item.id">
-                  <td data-label="Product">
-                    <div class="cell-product">{{ item.ProductName }}</div>
-                    <div class="cell-meta">
-                      <span class="cell-sku">{{ item.SKU }}</span>
-                      <span v-if="item.Unit" class="unit-pill">{{ unitLabel(item.Unit) }}</span>
-                    </div>
-                  </td>
-                  <td data-label="Adjustments" class="cell-muted"><strong class="cell-strong">{{ item.adjustment_count }}</strong></td>
-                  <td data-label="Stock In" class="cell-positive" :data-order="num(item.total_stock_in)">+{{ formatQty(item.total_stock_in, item.Unit) }}</td>
-                  <td data-label="Stock Out" class="cell-negative" :data-order="num(item.total_stock_out)">-{{ formatQty(item.total_stock_out, item.Unit) }}</td>
-                  <td data-label="Net" :class="netInfo(item).cls" :data-order="netInfo(item).n">{{ netInfo(item).text }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Extra Services (labour) — plain table, paged 10 per page on screen -->
-      <div id="sec-services" class="section sec-anchor">
-        <div class="card" :class="{ 'card--flash': flashId === 'sec-services' }">
-          <div class="card-header">
-            <div class="card-head-main">
-              <span class="card-ico card-ico--green"><i class="fa-solid fa-screwdriver-wrench"></i></span>
-              <div>
-                <h2 class="card-title">Extra Services</h2>
-                <p class="card-sub">Labour fees charged on sales, split between the worker and the owner.</p>
-              </div>
-            </div>
-            <span class="card-count">{{ services.length }} {{ services.length === 1 ? 'service' : 'services' }}</span>
-          </div>
-
-          <!-- Totals at a glance (screen only) -->
-          <div v-if="services.length" class="svc-stats">
-            <div class="svc-stat"><span>Total fees</span><strong>{{ peso(serviceTotals.fee) }}</strong></div>
-            <div class="svc-stat svc-stat--out"><span>Worker share</span><strong>{{ peso(serviceTotals.worker) }}</strong></div>
-            <div class="svc-stat svc-stat--in"><span>Owner share</span><strong>{{ peso(serviceTotals.owner) }}</strong></div>
-          </div>
-
-          <div class="table-wrap">
-            <table class="data-table data-table--plain data-table--fixed data-table--stack">
-              <thead>
-                <tr>
-                  <th style="width:11%">Date</th>
-                  <th style="width:10%">Receipt</th>
-                  <th style="width:22%">Service</th>
-                  <th style="width:11%">Fee</th>
-                  <th style="width:14%">Worker</th>
-                  <th style="width:16%">Worker share</th>
-                  <th style="width:16%">Owner share</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(s, i) in visibleServices" :key="s.SaleID + '-' + i">
-                  <td data-label="Date" class="cell-faint">{{ s.SaleDate }}</td>
-                  <td data-label="Receipt" class="cell-muted">{{ receiptNo(s.SaleID) }}</td>
-                  <td data-label="Service" class="cell-product">{{ s.Description }}</td>
-                  <td data-label="Fee" class="cell-muted">{{ peso(s.Fee) }}</td>
-                  <td data-label="Worker" class="cell-muted">{{ s.WorkerName }}</td>
-                  <td data-label="Worker share" class="cell-negative">{{ peso(s.WorkerAmount) }} <span class="cell-faint">({{ pct(s.WorkerPct) }})</span></td>
-                  <td data-label="Owner share" class="cell-positive">{{ peso(s.OwnerAmount) }} <span class="cell-faint">({{ pct(s.OwnerPct) }})</span></td>
-                </tr>
-                <tr v-if="!services.length">
-                  <td colspan="7" class="il-empty">No extra services in this period.</td>
-                </tr>
-              </tbody>
-              <tfoot v-if="services.length">
-                <tr class="svc-total">
-                  <td colspan="3">Total<span v-if="services.length > SVC_PAGE_SIZE"> (all {{ services.length }})</span></td>
-                  <td>{{ peso(serviceTotals.fee) }}</td>
-                  <td></td>
-                  <td>{{ peso(serviceTotals.worker) }}</td>
-                  <td>{{ peso(serviceTotals.owner) }}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-
-          <div v-if="services.length > SVC_PAGE_SIZE && !printAll" class="svc-pager">
-            <span class="svc-pager-info">Showing {{ svcFrom }} to {{ svcTo }} of {{ services.length }}</span>
-            <div class="svc-pager-btns">
-              <button type="button" class="svc-pg-btn" :disabled="svcPage <= 1" @click="svcPage--">Previous</button>
-              <span class="svc-pg-now">Page {{ svcPage }} of {{ svcPages }}</span>
-              <button type="button" class="svc-pg-btn" :disabled="svcPage >= svcPages" @click="svcPage++">Next</button>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Full Inventory Logs -->
-      <div id="sec-logs" class="section sec-anchor">
-        <div class="card" :class="{ 'card--flash': flashId === 'sec-logs' }">
-          <div class="card-header">
-            <div class="card-head-main">
-              <span class="card-ico card-ico--violet"><i class="fa-solid fa-list"></i></span>
-              <div>
-                <h2 class="card-title">Inventory Logs</h2>
-                <p class="card-sub">Every stock movement in this period, including cut sales and leftover updates. The colour bar on each row shows stock in (green), stock out (red) or other (amber).</p>
+        <!-- ══════════ PRINT-ONLY: FULL INVENTORY LOGS ══════════ -->
+        <div id="sec-logs" class="section print-only print-logs">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-head-main">
+                <div>
+                  <h2 class="card-title">Inventory Logs</h2>
+                  <p class="card-sub">Every stock movement in this period, including cut sales and leftover updates.</p>
+                </div>
               </div>
             </div>
-            <span class="card-count">{{ formatNumber(inventoryLogs.length) }} movements</span>
+            <div v-if="printAll" class="table-wrap">
+              <table class="data-table data-table--fixed">
+                <thead>
+                  <tr>
+                    <th style="width:30%">Product</th>
+                    <th style="width:16%">Type</th>
+                    <th style="width:24%">Quantity</th>
+                    <th style="width:12%">Date</th>
+                    <th style="width:18%">Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in inventoryLogs" :key="item.id" :class="'row--' + item.qty_info.tone">
+                    <td>
+                      <div class="cell-product">{{ item.ProductName }}</div>
+                      <div class="cell-meta">
+                        <span class="cell-sku">{{ item.SKU }}</span>
+                        <span v-if="item.Unit" class="unit-pill">{{ unitLabel(item.Unit) }}</span>
+                        <span v-if="item.VariantLabel" class="size-pill">Size {{ item.VariantLabel }}</span>
+                        <span v-if="item.CategoryName" class="category-pill">{{ item.CategoryName }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pill-stack">
+                        <span class="status-pill" :class="'status-pill--' + item.type_pill.tone">{{ item.type_pill.label }}</span>
+                        <div class="pill-sub">
+                          <span v-if="isLeftoverUsed(item)" class="status-pill status-pill--rem">Leftover used</span>
+                          <span v-if="isNewProduct(item)" class="status-pill status-pill--new">New</span>
+                          <span v-if="item.is_cut" class="status-pill status-pill--cut">Cut</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="cell-qty">
+                      <div class="qty-main" :class="'qty-main--' + item.qty_info.tone">{{ item.qty_info.main }}</div>
+                      <div v-if="item.qty_info.caption" class="qty-caption">{{ item.qty_info.caption }}</div>
+                      <div v-if="item.qty_info.details.length" class="qty-chips">
+                        <span v-for="d in item.qty_info.details" :key="d.label" class="qty-chip"><em>{{ d.label }}</em>{{ d.value }}</span>
+                      </div>
+                    </td>
+                    <td class="cell-date">
+                      <div class="cell-date-day">{{ dateOnly(item.created_at) }}</div>
+                      <div class="cell-date-time">{{ timeOnly(item.created_at) }}</div>
+                    </td>
+                    <td class="cell-muted cell-notes">{{ item.notes }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ══════════ TOP ADJUSTED PRODUCTS ══════════ -->
+        <div id="sec-top" class="section sec-anchor">
+          <div class="card" :class="{ 'card--flash': flashId === 'sec-top' }">
+            <div class="card-header">
+              <div class="card-head-main">
+                <span class="card-ico card-ico--orange"><i class="fa-solid fa-ranking-star"></i></span>
+                <div>
+                  <h2 class="card-title">Top adjusted products</h2>
+                  <p class="card-sub">Products with the most stock movements. Net is stock in minus stock out. Select a product to see its movements.</p>
+                </div>
+              </div>
+              <div class="card-head-end">
+                <span class="card-count">{{ topAdjustedProducts.length }} {{ topAdjustedProducts.length === 1 ? 'product' : 'products' }}</span>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <div v-if="topAdjustedProducts.length" class="table-wrap">
+                <table id="topAdjustedTable" class="data-table data-table--fixed data-table--stack">
+                  <thead>
+                    <tr>
+                      <th style="width:34%">Product</th>
+                      <th style="width:14%">Adjustments</th>
+                      <th style="width:17%">Stock in</th>
+                      <th style="width:17%">Stock out</th>
+                      <th style="width:18%">Net</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="item in topAdjustedProducts"
+                      :key="item.ProductID ?? item.id"
+                      class="row-link"
+                      tabindex="0"
+                      :title="'See ' + item.ProductName + ' movements'"
+                      @click="openHistory('all', item.ProductName)"
+                      @keydown.enter="openHistory('all', item.ProductName)"
+                    >
+                      <td data-label="Product">
+                        <div class="cell-prod">
+                          <span class="avatar" aria-hidden="true">{{ initials(item.ProductName) }}</span>
+                          <div class="cell-prod-text">
+                            <div class="cell-product">{{ item.ProductName }}</div>
+                            <div class="cell-meta">
+                              <span class="cell-sku">{{ item.SKU }}</span>
+                              <span v-if="item.Unit" class="unit-pill">{{ unitLabel(item.Unit) }}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label="Adjustments" class="cell-muted"><strong class="cell-strong">{{ item.adjustment_count }}</strong></td>
+                      <td data-label="Stock in" class="cell-positive" :data-order="num(item.total_stock_in)">+{{ formatQty(item.total_stock_in, item.Unit) }}</td>
+                      <td data-label="Stock out" class="cell-negative" :data-order="num(item.total_stock_out)">-{{ formatQty(item.total_stock_out, item.Unit) }}</td>
+                      <td data-label="Net" :class="netInfo(item).cls" :data-order="netInfo(item).n">{{ netInfo(item).text }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-else class="empty-state">
+                <i class="fa-solid fa-boxes-stacked"></i>
+                <p>No adjusted products in this period.</p>
+                <span>Stock movements will be ranked here.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ══════════ PERIOD SNAPSHOT (screen only) ══════════ -->
+        <div id="sec-snapshot" class="section section--screen">
+          <div class="card card--snap">
+            <div class="card-header">
+              <div class="card-head-main">
+                <span class="card-ico card-ico--green"><i class="fa-solid fa-chart-pie"></i></span>
+                <div>
+                  <h2 class="card-title">Period snapshot</h2>
+                  <p class="card-sub">Stock in versus stock out.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="snap-net">
+              <span class="snap-net-label">Net movement</span>
+              <strong class="snap-net-value" :class="snapshot.net > 0 ? 'is-in' : snapshot.net < 0 ? 'is-out' : ''">
+                {{ snapshot.net > 0 ? '+' : snapshot.net < 0 ? '-' : '' }}{{ formatNumber(Math.abs(snapshot.net)) }}
+              </strong>
+            </div>
+
+            <div class="snap-bar" :class="{ 'snap-bar--empty': !snapshot.hasData }" aria-hidden="true">
+              <span class="snap-bar-in" :style="{ width: snapshot.inPct + '%' }"></span>
+              <span class="snap-bar-out" :style="{ width: snapshot.outPct + '%' }"></span>
+            </div>
+            <div class="snap-legend">
+              <span class="snap-key snap-key--in"><i></i>Stock in <b>+{{ formatNumber(snapshot.inn) }}</b></span>
+              <span class="snap-key snap-key--out"><i></i>Stock out <b>-{{ formatNumber(snapshot.out) }}</b></span>
+            </div>
+
+            <ul class="snap-list">
+              <li><span>Adjustments</span><strong>{{ formatNumber(snapshot.total) }}</strong></li>
+              <li><span>Manual</span><strong>{{ formatNumber(snapshot.manual) }}</strong></li>
+              <li><span>Cut pieces sold</span><strong>{{ formatNumber(snapshot.cut) }}</strong></li>
+              <li v-if="snapshot.topName"><span>Most active</span><strong class="snap-top">{{ snapshot.topName }}</strong></li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- ══════════ EXTRA SERVICES ══════════ -->
+        <div id="sec-services" class="section sec-anchor">
+          <div class="card" :class="{ 'card--flash': flashId === 'sec-services' }">
+            <div class="card-header">
+              <div class="card-head-main">
+                <span class="card-ico card-ico--green"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+                <div>
+                  <h2 class="card-title">Extra services</h2>
+                  <p class="card-sub">Labour fees charged on sales, split between the worker and the owner.</p>
+                </div>
+              </div>
+              <div class="card-head-end">
+                <span class="card-count">{{ services.length }} {{ services.length === 1 ? 'service' : 'services' }}</span>
+              </div>
+            </div>
+
+            <div class="card-body">
+              <div v-if="services.length" class="svc-stats">
+                <div class="svc-stat"><span>Total fees</span><strong>{{ peso(serviceTotals.fee) }}</strong></div>
+                <div class="svc-stat svc-stat--out"><span>Worker share</span><strong>{{ peso(serviceTotals.worker) }}</strong></div>
+                <div class="svc-stat svc-stat--in"><span>Owner share</span><strong>{{ peso(serviceTotals.owner) }}</strong></div>
+              </div>
+
+              <div v-if="services.length" class="table-wrap">
+                <table class="data-table data-table--plain data-table--fixed data-table--stack svc-table">
+                  <thead>
+                    <tr>
+                      <th style="width:12%">Date</th>
+                      <th style="width:11%">Receipt</th>
+                      <th style="width:23%">Service</th>
+                      <th style="width:13%">Fee</th>
+                      <th style="width:13%">Worker</th>
+                      <th style="width:14%">Worker share</th>
+                      <th style="width:14%">Owner share</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(s, i) in visibleServices" :key="s.SaleID + '-' + i">
+                      <td data-label="Date" class="cell-faint">{{ s.SaleDate }}</td>
+                      <td data-label="Receipt" class="cell-muted">{{ receiptNo(s.SaleID) }}</td>
+                      <td data-label="Service" class="cell-product">{{ s.Description }}</td>
+                      <td data-label="Fee" class="cell-muted">{{ peso(s.Fee) }}</td>
+                      <td data-label="Worker" class="cell-muted">{{ s.WorkerName }}</td>
+                      <td data-label="Worker share" class="cell-negative">{{ peso(s.WorkerAmount) }}<span class="cell-pct">{{ pct(s.WorkerPct) }}</span></td>
+                      <td data-label="Owner share" class="cell-positive">{{ peso(s.OwnerAmount) }}<span class="cell-pct">{{ pct(s.OwnerPct) }}</span></td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="svc-total">
+                      <td colspan="3">Total<span v-if="services.length > SVC_PAGE_SIZE"> (all {{ services.length }})</span></td>
+                      <td>{{ peso(serviceTotals.fee) }}</td>
+                      <td></td>
+                      <td>{{ peso(serviceTotals.worker) }}</td>
+                      <td>{{ peso(serviceTotals.owner) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              <div v-else class="empty-state">
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+                <p>No extra services in this period.</p>
+                <span>Labour fees added to sales will show up here.</span>
+              </div>
+
+              <div v-if="services.length > SVC_PAGE_SIZE && !printAll" class="svc-pager">
+                <span class="svc-pager-info">Showing {{ svcFrom }} to {{ svcTo }} of {{ services.length }}</span>
+                <div class="svc-pager-btns">
+                  <button type="button" class="svc-pg-btn" :disabled="svcPage <= 1" @click="svcPage--">Previous</button>
+                  <span class="svc-pg-now">Page {{ svcPage }} of {{ svcPages }}</span>
+                  <button type="button" class="svc-pg-btn" :disabled="svcPage >= svcPages" @click="svcPage++">Next</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /.bento -->
+
+      <!-- ALL HISTORY MODAL (a bottom sheet on phones) -->
+      <div v-if="histModal.open" class="il-modal-backdrop" @click.self="closeHistory">
+        <div class="il-modal il-modal--wide" role="dialog" aria-modal="true" aria-label="All inventory history">
+          <span class="il-modal-grab" aria-hidden="true"></span>
+          <div class="il-modal-head">
+            <div>
+              <p class="card-eyebrow">{{ filterLabel }}</p>
+              <h3 class="il-modal-title">All inventory history</h3>
+              <p class="il-modal-sub">{{ formatNumber(historyAll.length) }} of {{ formatNumber(inventoryLogs.length) }} movements</p>
+            </div>
+            <button type="button" class="il-modal-close" @click="closeHistory" aria-label="Close">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
           </div>
 
-          <!-- Quick filters (the summary cards use these too) -->
-          <div class="log-filters">
-            <div class="seg seg--sm" role="group" aria-label="Filter movements">
+          <div class="hist-tools">
+            <div class="seg seg--sm" role="group" aria-label="Filter history">
               <button
                 v-for="f in LOG_FILTERS"
                 :key="f.key"
                 type="button"
                 class="seg-btn"
-                :class="{ 'seg-btn--active': logFilter === f.key }"
-                :aria-pressed="logFilter === f.key"
-                @click="setLogFilter(f.key)"
+                :class="{ 'seg-btn--active': histModal.filter === f.key, 'seg-btn--zero': !logCounts[f.key] && histModal.filter !== f.key }"
+                :aria-pressed="histModal.filter === f.key"
+                @click="setHistoryFilter(f.key)"
               >{{ f.label }}<span class="seg-count">{{ logCounts[f.key] }}</span></button>
             </div>
-            <button v-if="logFilter === 'stock_in' || logFilter === 'stock_out'" type="button" class="link-btn" @click="openBreakdown(logFilter)">View breakdown</button>
+            <button v-if="histModal.filter === 'stock_in' || histModal.filter === 'stock_out'" type="button" class="link-btn" @click="openBreakdown(histModal.filter)">
+              <i class="fa-solid fa-chart-simple"></i>View breakdown
+            </button>
+            <label class="hist-sort">
+              <span>Sort</span>
+              <select v-model="histModal.sort" aria-label="Sort history">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </label>
+            <label class="hist-search">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input ref="histSearchEl" type="text" enterkeyhint="search" autocomplete="off" v-model="histModal.q" placeholder="Search product, SKU or notes" @input="onHistorySearch" />
+              <button v-if="histModal.q" type="button" class="hist-clear" aria-label="Clear search" @click.prevent="clearHistorySearch"><i class="fa-solid fa-xmark"></i></button>
+            </label>
           </div>
 
-          <div class="table-wrap">
-            <table id="inventoryLogsTable" class="data-table data-table--fixed data-table--stack">
+          <div class="il-modal-body hist-body">
+            <table v-if="historyRows.length" class="data-table data-table--fixed data-table--stack hist-table">
               <thead>
                 <tr>
                   <th style="width:30%">Product</th>
-                  <th style="width:16%">Type</th>
-                  <th style="width:24%">Quantity</th>
-                  <th style="width:12%">Date</th>
-                  <th style="width:18%">Notes</th>
+                  <th style="width:15%">Type</th>
+                  <th style="width:25%">Quantity</th>
+                  <th style="width:14%">Date</th>
+                  <th style="width:16%">Notes</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="item in inventoryLogs" :key="item.id" :class="'row--' + item.qty_info.tone">
+                <tr v-for="item in historyRows" :key="item.id" :class="'row--' + item.qty_info.tone">
                   <td data-label="Product">
                     <div class="cell-product">{{ item.ProductName }}</div>
                     <div class="cell-meta">
                       <span class="cell-sku">{{ item.SKU }}</span>
                       <span v-if="item.Unit" class="unit-pill">{{ unitLabel(item.Unit) }}</span>
                       <span v-if="item.VariantLabel" class="size-pill">Size {{ item.VariantLabel }}</span>
-                      <span v-if="item.CategoryName" class="category-pill">{{ item.CategoryName }}</span>
                     </div>
                   </td>
                   <td data-label="Type">
                     <div class="pill-stack">
-                      <span class="status-pill" :class="'status-pill--' + item.type_pill.tone">
-                        {{ item.type_pill.label }}
-                      </span>
+                      <span class="status-pill" :class="'status-pill--' + item.type_pill.tone">{{ item.type_pill.label }}</span>
                       <div class="pill-sub">
-                        <span v-if="isLeftoverUsed(item)" class="status-pill status-pill--rem">
-                          <i class="fa-solid fa-ruler-horizontal"></i> Leftover used
-                        </span>
+                        <span v-if="isLeftoverUsed(item)" class="status-pill status-pill--rem"><i class="fa-solid fa-ruler-horizontal"></i> Leftover used</span>
                         <span v-if="isNewProduct(item)" class="status-pill status-pill--new">New</span>
                         <span v-if="item.is_cut" class="status-pill status-pill--cut"><i class="fa-solid fa-scissors"></i> Cut</span>
                       </div>
                     </div>
                   </td>
-                  <td data-label="Quantity" class="cell-qty" :data-order="num(item.quantity)">
+                  <td data-label="Quantity" class="cell-qty">
                     <div class="qty-main" :class="'qty-main--' + item.qty_info.tone">{{ item.qty_info.main }}</div>
                     <div v-if="item.qty_info.caption" class="qty-caption">{{ item.qty_info.caption }}</div>
                     <div v-if="item.qty_info.details.length" class="qty-chips">
                       <span v-for="d in item.qty_info.details" :key="d.label" class="qty-chip"><em>{{ d.label }}</em>{{ d.value }}</span>
                     </div>
                   </td>
-                  <td data-label="Date" class="cell-date" :data-order="item.created_at" :title="item.created_at">
+                  <td data-label="Date" class="cell-date">
                     <div class="cell-date-day">{{ dateOnly(item.created_at) }}</div>
                     <div class="cell-date-time">{{ timeOnly(item.created_at) }}</div>
                   </td>
@@ -567,12 +730,23 @@
                 </tr>
               </tbody>
             </table>
+            <div v-else class="empty-state">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <p>No movements match.</p>
+              <span>Clear the search or pick another filter.</span>
+              <button type="button" class="link-btn" @click="resetHistoryFilters">Show all movements</button>
+            </div>
+
+            <div v-if="historyAll.length > historyRows.length" class="hist-more">
+              <span>Showing {{ formatNumber(historyRows.length) }} of {{ formatNumber(historyAll.length) }}</span>
+              <button type="button" class="svc-pg-btn" @click="showMoreHistory">Show {{ Math.min(HISTORY_PAGE, historyAll.length - historyRows.length) }} more</button>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Breakdown modal (product total + one line per size). A bottom sheet on phones. -->
-      <div v-if="breakdown.open" class="il-modal-backdrop" @click.self="closeBreakdown">
+      <!-- BREAKDOWN MODAL (product total + one line per size) -->
+      <div v-if="breakdown.open" class="il-modal-backdrop il-modal-backdrop--top" @click.self="closeBreakdown">
         <div class="il-modal" role="dialog" aria-modal="true" :aria-label="breakdownTitle">
           <span class="il-modal-grab" aria-hidden="true"></span>
           <div class="il-modal-head">
@@ -593,11 +767,10 @@
           <div class="il-modal-body">
             <table class="il-break-table" v-if="breakdownRows.length">
               <thead>
-                <tr><th>Product / Size</th><th>Movements</th><th>Quantity</th></tr>
+                <tr><th>Product / size</th><th>Movements</th><th>Quantity</th></tr>
               </thead>
               <tbody>
                 <template v-for="r in breakdownRows" :key="r.key">
-                  <!-- Product total -->
                   <tr :class="{ 'il-prod-row--has-sizes': r.variants.length }">
                     <td>
                       <div class="cell-product">{{ r.name }}</div>
@@ -609,7 +782,6 @@
                     </td>
                   </tr>
 
-                  <!-- One line per size -->
                   <tr v-for="v in r.variants" :key="r.key + '|' + v.key" class="il-var-row">
                     <td>
                       <div class="il-var-name">
@@ -629,7 +801,10 @@
                 </template>
               </tbody>
             </table>
-            <p v-else class="il-empty">Nothing recorded for this period.</p>
+            <div v-else class="empty-state">
+              <i class="fa-solid fa-inbox"></i>
+              <p>Nothing recorded for this period.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -673,10 +848,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, onBeforeUnmount } from 'vue'
+import 'https://code.jquery.com/jquery-3.5.1.min.js'
+import 'https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js'
+import { ref, computed, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import Layout from '@/components/Layout.vue'
 import api from '@/api/axios'
 
+/* ════════════════════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════════════════════ */
 const summary = ref({
   total_adjustments: 0,
   total_stock_in: 0,
@@ -706,28 +886,20 @@ const topAdjustedProducts = ref([])
 const inventoryLogs       = ref([])
 const services            = ref([])
 
-/* ════════════════════════════════════════════════════════════
-   PAGE SIZES
-   Every table shows at most 10 rows per page, except the Full
-   History table which shows at most 15.
-════════════════════════════════════════════════════════════ */
-const PAGE_SMALL = 10
-const PAGE_LOGS  = 15
+const PAGE_SMALL    = 10
 const SVC_PAGE_SIZE = PAGE_SMALL
 
 /* ════════════════════════════════════════════════════════════
    PERIOD FILTER + CALENDAR PICKER  (Day / Month / Year, one or a range)
-   Same behaviour as the Reports page.
    The top bar picks a UNIT (Day / Month / Year). Inside the calendar
-   dropdown a toggle then picks ONE of that unit or a RANGE of them.
-   The backend already filters on date_from / date_to, so every mode
-   simply sends a different range:
+   dropdown a toggle picks ONE of that unit or a RANGE of them.
+   Every mode sends a date_from / date_to range to the API:
      Day   → that day
      Month → 1st – last day
      Year  → Jan 1 – Dec 31
      Range → any start – any end (days, whole months or whole years)
-   periodMode is 'day' | 'month' | 'year' | 'range' and rangeUnit
-   remembers what a range is made of.
+   periodMode is 'day' | 'month' | 'year' | 'range'; rangeUnit remembers
+   what a range is made of.
 ════════════════════════════════════════════════════════════ */
 const MODES = [
   { key: 'day',   label: 'Day' },
@@ -735,24 +907,22 @@ const MODES = [
   { key: 'year',  label: 'Year' },
 ]
 
-const periodMode = ref('month') // 'day' | 'month' | 'year' | 'range'
+const periodMode = ref('month')
 
 const pad = (n) => String(n).padStart(2, '0')
 const toDayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const toMonthStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
 
-// 'YYYY-MM-DD' shifted by n days -> 'YYYY-MM-DD'
 function shiftDayStr(dayStr, n) {
   const d = new Date(`${dayStr}T00:00:00`)
   d.setDate(d.getDate() + n)
   return toDayStr(d)
 }
-// Whole days from a to b (b - a), both 'YYYY-MM-DD'.
 function dayDiff(a, b) {
   return Math.round((new Date(`${b}T00:00:00`) - new Date(`${a}T00:00:00`)) / 86400000)
 }
 
-// Month helpers. A "month index" is year * 12 + (month - 1).
+// A "month index" is year * 12 + (month - 1).
 function monthIdxOf(ym) {
   const [y, m] = String(ym).split('-').map(Number)
   return y * 12 + (m - 1)
@@ -764,14 +934,12 @@ function lastDayOfMonth(ym) {
   return toDayStr(new Date(y, m, 0))
 }
 
-// "Nov 8 – 14, 2026" / "Oct 25 – Nov 1, 2026" / "Dec 28, 2026 – Jan 3, 2027" / "Nov 8, 2026" (single day)
+// "Nov 8 – 14, 2026" / "Oct 25 – Nov 1, 2026" / "Dec 28, 2026 – Jan 3, 2027" / "Nov 8, 2026"
 function formatDateSpan(startStr, endStr) {
   const s = new Date(`${startStr}T00:00:00`)
   const e = new Date(`${endStr}T00:00:00`)
   const mon = (d) => d.toLocaleDateString('en-US', { month: 'short' })
-  if (startStr === endStr) {
-    return `${mon(s)} ${s.getDate()}, ${s.getFullYear()}`
-  }
+  if (startStr === endStr) return `${mon(s)} ${s.getDate()}, ${s.getFullYear()}`
   if (s.getFullYear() !== e.getFullYear()) {
     return `${mon(s)} ${s.getDate()}, ${s.getFullYear()} – ${mon(e)} ${e.getDate()}, ${e.getFullYear()}`
   }
@@ -781,28 +949,23 @@ function formatDateSpan(startStr, endStr) {
   return `${mon(s)} ${s.getDate()} – ${e.getDate()}, ${e.getFullYear()}`
 }
 
-// "Nov 8, 2026" (used by the range picker's From / To boxes)
 const formatShortDate = (dayStr) =>
   new Date(`${dayStr}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-
-// "Nov 2026" (used by the range-of-months picker's From / To boxes)
 const formatMonthKey = (ym) =>
   new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
 const todayDate  = new Date()
-const CUR_DATE   = toDayStr(todayDate)                         // 'YYYY-MM-DD'
-const CUR_MONTH  = toMonthStr(todayDate)                       // 'YYYY-MM'
+const CUR_DATE   = toDayStr(todayDate)
+const CUR_MONTH  = toMonthStr(todayDate)
 const CUR_YEAR   = todayDate.getFullYear()
 const yearOptions = Array.from({ length: 12 }, (_, i) => CUR_YEAR - i) // newest first (clean 3 × 4 grid)
 const MIN_YEAR   = yearOptions[yearOptions.length - 1]
 
-/* Range limits: the earliest pickable day and the longest allowed range. */
 const MIN_DATE         = `${MIN_YEAR}-01-01`
 const MAX_RANGE_DAYS   = 366
 const MAX_RANGE_MONTHS = 12
-const MAX_RANGE_YEARS  = yearOptions.length // every year the picker offers
+const MAX_RANGE_YEARS  = yearOptions.length
 
-// Default / fallback spans
 const last30Span = () => ({ start: shiftDayStr(CUR_DATE, -29), end: CUR_DATE })
 const lastMonthsSpan = (n) => ({
   start: idxFirst(todayDate.getFullYear() * 12 + todayDate.getMonth() - (n - 1)),
@@ -812,10 +975,8 @@ const lastMonthsSpan = (n) => ({
 const selectedDate  = ref(CUR_DATE)
 const selectedMonth = ref(CUR_MONTH)
 const selectedYear  = ref(CUR_YEAR)
-// Range mode: inclusive start / end days, 'YYYY-MM-DD'. Starts as the last 30 days.
 const rangeStart    = ref(last30Span().start)
 const rangeEnd      = ref(last30Span().end)
-// What a range is made of: days, months or years (only used while periodMode is 'range').
 const rangeUnit     = ref('day')
 
 const isFiltering   = ref(false)
@@ -835,7 +996,6 @@ const rangeDays        = computed(() => Math.max(1, dayDiff(rangeStart.value, ra
 const rangeMonthsCount = computed(() => monthIdxOf(rangeEnd.value.slice(0, 7)) - monthIdxOf(rangeStart.value.slice(0, 7)) + 1)
 const rangeYearsCount  = computed(() => Number(rangeEnd.value.slice(0, 4)) - Number(rangeStart.value.slice(0, 4)) + 1)
 
-// The unit the person is working in, whether it is one of them or a range of them.
 const activeUnit     = computed(() => (periodMode.value === 'range' ? rangeUnit.value : periodMode.value))
 const singleBtnLabel = computed(() => `One ${activeUnit.value}`)
 const rangeBtnLabel  = computed(() => `Range of ${activeUnit.value}s`)
@@ -870,8 +1030,7 @@ const canGoPrev = computed(() => {
 // For Range this means "the range reaches today", so it is still in progress.
 const isCurrentPeriod = computed(() => !canGoNext.value)
 
-/* Slides a range by its own size, in its own unit (days / whole months / whole years),
-   kept between MIN_DATE and today. delta -1 = the range right before, +1 = the next one. */
+/* Slides a range by its own size, in its own unit, kept between MIN_DATE and today. */
 function rangeShifted(delta) {
   const unit = rangeUnit.value
 
@@ -912,7 +1071,7 @@ function rangeShifted(delta) {
   return { start, end }
 }
 
-// "2026" / "2023 – 2025" for years, "Nov 2026" / "Jan – Mar 2026" for months, otherwise the normal date span.
+// "2026" / "2023 – 2025" for years, "Nov 2026" / "Jan – Mar 2026" for months, otherwise the date span.
 function formatRangeLabel(s, e) {
   if (rangeUnit.value === 'year') {
     const a = s.slice(0, 4)
@@ -930,8 +1089,7 @@ function formatRangeLabel(s, e) {
   return formatDateSpan(s, e)
 }
 
-// The start / end days a mode currently covers (end never goes past today).
-// Used to carry the person's period over when they switch to Range.
+// The start / end days a mode covers (end never past today). Used when switching to Range.
 function spanOf(m) {
   let start
   let end
@@ -952,8 +1110,7 @@ function spanOf(m) {
   return { start, end }
 }
 
-// Keeps the pickers pointing at the same moment in time when the
-// person switches Day / Month / Year / Range, instead of jumping back to "now".
+// Keeps the pickers pointing at the same moment when the person switches mode.
 function syncPickers(from) {
   if (from === 'day' && selectedDate.value) {
     selectedMonth.value = selectedDate.value.slice(0, 7)
@@ -966,7 +1123,6 @@ function syncPickers(from) {
     selectedMonth.value = y === CUR_YEAR ? CUR_MONTH : `${y}-01`
     selectedDate.value  = y === CUR_YEAR ? CUR_DATE  : `${y}-01-01`
   } else if (from === 'range' && rangeEnd.value) {
-    // Leaving Range: land on the range's last day so the person stays in the same moment.
     selectedDate.value  = rangeEnd.value
     selectedMonth.value = rangeEnd.value.slice(0, 7)
     selectedYear.value  = Number(rangeEnd.value.slice(0, 4))
@@ -974,13 +1130,11 @@ function syncPickers(from) {
 }
 
 /* keepPicker = true is used by the One / Range switch inside the dropdown:
-   the dropdown stays open and re-opens on the right grid, so the person can
-   pick the dates straight away. */
+   the dropdown stays open and re-opens on the right grid. */
 function setPeriodMode(next, keepPicker = false) {
   if (periodMode.value === next) return
   if (!keepPicker) closePicker()
   if (next === 'range') {
-    // Carry the current period over so the person isn't dropped on an unrelated range.
     const span = spanOf(periodMode.value)
     rangeStart.value = span.start
     rangeEnd.value = span.end
@@ -991,15 +1145,14 @@ function setPeriodMode(next, keepPicker = false) {
   applyDateFilter()
 }
 
-/* Unit buttons (Day / Month / Year).
-   While a range is showing, they keep it a range and only change what it is made of. */
+/* Unit buttons (Day / Month / Year). While a range is showing they keep it a range. */
 function setUnit(u) {
   if (activeUnit.value === u) return
   if (periodMode.value === 'range') return setRangeUnit(u)
   return setPeriodMode(u)
 }
 
-/* One / Range toggle (lives inside the dropdown). */
+/* One / Range toggle (inside the dropdown). */
 function setSpan(kind, keepPicker = false) {
   if (kind === 'range') {
     if (periodMode.value === 'range') return
@@ -1026,7 +1179,6 @@ function setRangeUnit(u) {
     e = `${e.slice(0, 4)}-12-31`
   }
   if (e > CUR_DATE) e = CUR_DATE
-  // Too long after snapping? Fall back to a sensible default for that unit.
   if (u !== 'year' && dayDiff(s, e) + 1 > MAX_RANGE_DAYS) {
     const fallback = u === 'month' ? lastMonthsSpan(12) : last30Span()
     s = fallback.start
@@ -1038,12 +1190,8 @@ function setRangeUnit(u) {
 }
 
 /* ── calendar popover (days → months → years) ──
-   Day mode picks a day. Range of days: tap a start day, then an end day.
-   Range of months: the months grid, tap a start month, then an end month.
-   Range of years: the years grid, tap a start year, then an end year.
-   (An earlier second tap just swaps them.) The range is applied on the
-   second tap. On phones it opens as a bottom sheet (CSS only).
-   The One / Range switch is part of this dropdown. */
+   Day mode picks a day. Range of days / months / years: tap a start, then an end.
+   The range is applied on the second tap. On phones it opens as a bottom sheet. */
 const PK_WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
 const MONTH_NAMES = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString('en-US', { month: 'long' }))
 const MONTH_SHORT = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString('en-US', { month: 'short' }))
@@ -1055,19 +1203,17 @@ const browseMonth   = ref(todayDate.getMonth()) // 0-11
 const pickerRoot    = ref(null)
 const pickerTrigger = ref(null)
 
-// Range mode: first tap (waiting for the end) and the cell under the cursor for the live preview.
+// Range mode: first tap (waiting for the end) and the hovered cell for the live preview.
 // Holds 'YYYY-MM-DD' for days, 'YYYY-MM' for months and 'YYYY' for years.
 const pkDraftStart = ref(null)
 const pkHoverKey   = ref(null)
 
-// Day and a range of days drill down to a day grid. A range of months / years uses its own grid.
 const pickerDaysMode = computed(() =>
   periodMode.value === 'day' || (periodMode.value === 'range' && rangeUnit.value === 'day')
 )
 const rangeOfMonths = computed(() => periodMode.value === 'range' && rangeUnit.value === 'month')
 const rangeOfYears  = computed(() => periodMode.value === 'range' && rangeUnit.value === 'year')
 
-// Show the From / To boxes only on the grid where the range is actually picked.
 const showRangeHead = computed(() =>
   periodMode.value === 'range' && (
     rangeUnit.value === 'month' ? pickerView.value === 'months'
@@ -1100,13 +1246,11 @@ function pkFar(a, b) {
   return Math.abs(dayDiff(a, b)) >= MAX_RANGE_DAYS
 }
 
-// Key kept while picking: 'YYYY' for years, 'YYYY-MM' for months, 'YYYY-MM-DD' for days.
 function pkKeyOf(dayStr) {
   if (rangeUnit.value === 'year') return dayStr.slice(0, 4)
   if (rangeUnit.value === 'month') return dayStr.slice(0, 7)
   return dayStr
 }
-// Text for a From / To box: a day, a month or a year.
 function pkFmt(key) {
   if (rangeUnit.value === 'year') return key.slice(0, 4)
   if (rangeUnit.value === 'month') return formatMonthKey(key.slice(0, 7))
@@ -1121,8 +1265,6 @@ const pkRangeTo = computed(() => {
   return h && distinct && !pkFar(pkDraftStart.value, h) ? pkFmt(h) : 'Pick end date'
 })
 
-// Sets the grid (days / months / years) the dropdown opens on for the current mode.
-// Also used when the One / Range switch changes the mode while the dropdown is open.
 function initPickerView() {
   pkDraftStart.value = null
   pkHoverKey.value = null
@@ -1133,11 +1275,9 @@ function initPickerView() {
     browseMonth.value = m - 1
     pickerView.value = 'days'
   } else if (rangeOfYears.value) {
-    // A range of years: open on the years grid.
     browseYear.value = Number(rangeEnd.value.slice(0, 4))
     pickerView.value = 'years'
   } else if (periodMode.value === 'month' || periodMode.value === 'range') {
-    // Single month, or a range of months: open on the months grid.
     const src = periodMode.value === 'range' ? (rangeEnd.value || CUR_DATE) : (selectedMonth.value || CUR_MONTH)
     browseYear.value = Number(src.slice(0, 4))
     pickerView.value = 'months'
@@ -1199,17 +1339,14 @@ function pkUp() {
   else if (pickerView.value === 'months') pickerView.value = 'years'
 }
 
-// Day grid hover (range of days).
 function pkHover(key) {
   if (periodMode.value !== 'range' || rangeUnit.value !== 'day' || !pkDraftStart.value) return
   pkHoverKey.value = key
 }
-// Months grid hover (range of months only).
 function pkHoverMonth(key) {
   if (!rangeOfMonths.value || !pkDraftStart.value) return
   pkHoverKey.value = key
 }
-// Years grid hover (range of years only).
 function pkHoverYear(y) {
   if (!rangeOfYears.value || !pkDraftStart.value) return
   pkHoverKey.value = y === null || y === undefined ? null : String(y)
@@ -1245,7 +1382,6 @@ const pkDayCells = computed(() => {
       key, d,
       title: new Date(y, m, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
       future: key > CUR_DATE,
-      // Range mode: days that would make the range longer than the limit.
       tooFar: rangeMode && !!pkDraftStart.value && pkFar(pkDraftStart.value, key),
       today: key === CUR_DATE,
       selected: rangeMode ? isEdge : (periodMode.value === 'day' && key === selectedDate.value),
@@ -1256,7 +1392,6 @@ const pkDayCells = computed(() => {
   return out
 })
 const pkMonthCells = computed(() => {
-  // Range of months: paint the band between the two end months (follows the cursor after the first tap).
   let ra = ''
   let rb = ''
   if (rangeOfMonths.value) {
@@ -1291,7 +1426,6 @@ const pkMonthCells = computed(() => {
   })
 })
 const pkYearCells = computed(() => {
-  // Range of years: paint the band between the two end years (follows the cursor after the first tap).
   let ra = 0
   let rb = 0
   if (rangeOfYears.value) {
@@ -1317,7 +1451,6 @@ const pkYearCells = computed(() => {
 
 async function pkPickDay(key) {
   if (periodMode.value === 'range') {
-    // First tap = start, second tap = end (earlier day second just swaps them).
     if (!pkDraftStart.value) {
       pkDraftStart.value = key
       pkHoverKey.value = key
@@ -1337,7 +1470,6 @@ async function pkPickDay(key) {
 }
 async function pkPickMonth(m) {
   if (rangeOfMonths.value) {
-    // First tap = start month, second tap = end month: whole months, never past today.
     const key = `${browseYear.value}-${pad(m + 1)}`
     if (!pkDraftStart.value) {
       pkDraftStart.value = key
@@ -1356,7 +1488,6 @@ async function pkPickMonth(m) {
     return
   }
   if (pickerDaysMode.value) {
-    // Day / range of days: choosing a month just opens its days.
     browseMonth.value = m
     pickerView.value = 'days'
     return
@@ -1367,7 +1498,6 @@ async function pkPickMonth(m) {
 }
 async function pkPickYear(y) {
   if (rangeOfYears.value) {
-    // First tap = start year, second tap = end year: whole years, never past today.
     const key = String(y)
     if (!pkDraftStart.value) {
       pkDraftStart.value = key
@@ -1412,7 +1542,6 @@ async function shiftPeriod(delta) {
     const [yy, mm] = selectedMonth.value.split('-').map(Number)
     selectedMonth.value = toMonthStr(new Date(yy, mm - 1 + delta, 1))
   } else if (periodMode.value === 'range') {
-    // Slide the whole range by its own size (days, months or years), keeping it the same size.
     const r = rangeShifted(delta)
     rangeStart.value = r.start
     rangeEnd.value = r.end
@@ -1435,20 +1564,18 @@ async function goCurrent() {
   await applyDateFilter()
 }
 
-/* ── STICKY STACK (period bar + summary cards) ──
+/* ════════════════════════════════════════════════════════════
+   PINNED PERIOD BAR + BACK TO TOP
    The app shell's scrolling container has its own top padding, and a sticky
-   element stops *inside* that padding, which leaves a strip of page content
-   visible above the stack. We measure that padding and offset the stack by the
-   same amount (a negative `top`) so it sits flush against the top edge.
-   The same offset is published as --stack-top for the tablet / phone layout,
-   where the stack dissolves (display: contents) and only the period bar sticks.
-   We also publish the pinned height as --sticky-h so that "jump to section"
-   scrolling stops just below it instead of hiding under it. */
+   element stops *inside* that padding. We measure it and offset the bar by
+   the same amount so it sits flush against the top edge. The bar's height is
+   published as --sticky-h so "jump to section" stops just below it.
+════════════════════════════════════════════════════════════ */
 const rootEl      = ref(null)
-const stickyStack = ref(null)
+const topBlock    = ref(null)
 const periodBar   = ref(null)
 const stickyTop   = ref(0)
-let stackObserver = null
+let barObserver   = null
 
 function findScrollParent(el) {
   let node = el ? el.parentElement : null
@@ -1461,38 +1588,29 @@ function findScrollParent(el) {
 }
 
 function updateStickyTop() {
-  const scroller = findScrollParent(stickyStack.value)
+  const scroller = findScrollParent(topBlock.value)
   if (!scroller) { stickyTop.value = 0; return }
-  const cs = getComputedStyle(scroller)
-  stickyTop.value = -(parseFloat(cs.paddingTop) || 0)
+  stickyTop.value = -(parseFloat(getComputedStyle(scroller).paddingTop) || 0)
 }
 
 function updateStickyHeight() {
-  const stack = stickyStack.value
   const root = rootEl.value
-  if (!stack || !root) return
-  const cs = getComputedStyle(stack)
-  let h = 0
-  if (cs.display === 'contents') {
-    // Tablet / phone: only the period bar is pinned.
-    const bar = periodBar.value
-    if (bar && getComputedStyle(bar).position === 'sticky') h = bar.offsetHeight
-  } else if (cs.position === 'sticky') {
-    h = stack.offsetHeight
-  }
-  root.style.setProperty('--sticky-h', `${h}px`)
+  const bar = periodBar.value
+  if (!root || !bar) return
+  const pinned = getComputedStyle(bar).position === 'sticky'
+  root.style.setProperty('--sticky-h', `${pinned ? bar.offsetHeight : 0}px`)
 }
 
-/* ── BACK TO TOP (phones / tablets) ──
-   Scroll events don't bubble, so the listener sits on the app shell's
-   scrolling container (or the window when the page itself scrolls). */
 const showTop = ref(false)
 let topScroller = null
 
 function scrollPos() {
   return topScroller ? topScroller.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0)
 }
-function onTopScroll() { showTop.value = scrollPos() > 400 }
+function onTopScroll() {
+  showTop.value = scrollPos() > 400
+  updateActiveSection()
+}
 function scrollToTop(e) {
   // Let go of focus first: the button hides itself once the page is back at the top.
   if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur()
@@ -1507,7 +1625,7 @@ function onResize() {
   updateStickyHeight()
 }
 
-// Reload the current period (used by the "Try again" button in the error notice).
+// Reload the current period (used by the "Try again" button).
 async function refresh() {
   await applyDateFilter()
 }
@@ -1527,9 +1645,7 @@ const pct  = v => `${Number(num(v).toFixed(1))}%`
 const receiptNo = id => `SR-${String(id).padStart(5, '0')}`
 const lenText = n => num(n).toLocaleString('en-US', { maximumFractionDigits: 3 })
 
-/* ── CUT PIECES (text form, used by Copy / CSV) ──
-   "Cut 10 in from 18 in · 8 in left". Older cut sales were logged before the
-   lengths were recorded, so they only say "Cut piece". */
+/* ── CUT PIECES (text form, used by Copy / CSV) ── */
 function cutText(item) {
   if (!item?.is_cut) return ''
   if (item.cut_full_length == null || item.cut_sold_length == null) return 'Cut piece · lengths not recorded'
@@ -1539,9 +1655,8 @@ function cutText(item) {
 }
 
 /* ── LEFTOVER LOG ROWS ──
-   History rows written when a leftover is marked used / scrapped / put back
-   (done on the Inventory page). The length + unit are stored on the row;
-   older rows are parsed from the note. */
+   History rows written when a leftover is marked used / scrapped / put back.
+   The length + unit are stored on the row; older rows are parsed from the note. */
 function isRemnantLog(item) {
   return String(item?.type ?? '').startsWith('remnant_')
 }
@@ -1568,10 +1683,10 @@ function remnantText(item) {
 }
 
 /* ── QUANTITY CELL ──
-   One structured object per log row so the table can show exact numbers:
+   One structured object per log row:
    - normal rows:   "+50 pcs" / "-3 pcs"
    - cut sales:     "-1 pc" + Sold / Left over / Full piece lengths
-   - leftover rows: "-11 in" (used) + source receipt                           */
+   - leftover rows: "-11 in" (used) + source receipt */
 function qtyInfo(item) {
   const tone = item.type === 'stock_in' ? 'in' : item.type === 'stock_out' ? 'out' : 'neutral'
 
@@ -1632,20 +1747,73 @@ const withQty = (row) => ({ ...row, qty_info: qtyInfo(row), type_pill: typePill(
 const FEED_LIMIT = 6
 const feedItems = computed(() => recentActivity.value.slice(0, FEED_LIMIT))
 
-function feedIcon(item) {
-  if (isRemnantLog(item)) return 'fa-ruler-horizontal'
-  if (item.is_cut) return 'fa-scissors'
-  if (item.type === 'stock_in') return 'fa-arrow-down'
-  if (item.type === 'stock_out') return 'fa-arrow-up'
-  return 'fa-pen'
+// "Today" / "Yesterday" / "Mon, Nov 9": groups the feed by day so it scans faster.
+function dayLabel(raw) {
+  const d = parseLocal(raw)
+  if (!d) return 'Earlier'
+  const key = toDayStr(d)
+  if (key === CUR_DATE) return 'Today'
+  if (key === shiftDayStr(CUR_DATE, -1)) return 'Yesterday'
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}
+const feedGroups = computed(() => {
+  const out = []
+  feedItems.value.forEach((item) => {
+    const label = dayLabel(item.created_at)
+    let g = out[out.length - 1]
+    if (!g || g.label !== label) { g = { label, items: [] }; out.push(g) }
+    g.items.push(item)
+  })
+  return out
+})
+
+// Two letters for the product avatar ("Colored Roof" -> "CR", "Wipes" -> "WI").
+function initials(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (!words.length) return '•'
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+  return (words[0][0] + words[1][0]).toUpperCase()
 }
 
+/* ── PERIOD SNAPSHOT ── */
+const snapshot = computed(() => {
+  const s = summary.value
+  const inn = num(s.total_stock_in)
+  const out = num(s.total_stock_out)
+  const tot = inn + out
+  const inPct = tot ? Math.round((inn / tot) * 100) : 0
+  const top = topAdjustedProducts.value[0]
+  return {
+    inn, out, net: inn - out, hasData: tot > 0,
+    inPct, outPct: tot ? 100 - inPct : 0,
+    total: num(s.total_adjustments),
+    manual: num(s.manual_adjustments),
+    cut: num(s.cut_count),
+    topName: top ? top.ProductName : '',
+  }
+})
+
+// Same order as the sections on the page.
 const sectionNav = computed(() => [
+  { id: 'sec-top',      label: 'Top adjusted',   icon: 'fa-ranking-star',       count: topAdjustedProducts.value.length },
   { id: 'sec-latest',   label: 'Latest',         icon: 'fa-clock-rotate-left',  count: feedItems.value.length },
-  { id: 'sec-top',      label: 'Top adjusted',   icon: 'fa-ranking-star',       count: (topAdjustedProducts.value || []).length },
   { id: 'sec-services', label: 'Extra services', icon: 'fa-screwdriver-wrench', count: services.value.length },
-  { id: 'sec-logs',     label: 'Full history',   icon: 'fa-list',               count: inventoryLogs.value.length },
+  { id: 'history',      label: 'All history',    icon: 'fa-list',               count: inventoryLogs.value.length, modal: true },
 ])
+
+/* Which section the person is reading (highlights its chip in the jump bar). */
+const activeSection = ref('sec-top')
+function updateActiveSection() {
+  const root = rootEl.value
+  const pinned = root ? parseFloat(getComputedStyle(root).getPropertyValue('--sticky-h')) || 0 : 0
+  const limit = pinned + 120
+  let current = sectionNav.value[0] ? sectionNav.value[0].id : ''
+  for (const n of sectionNav.value) {
+    const el = document.getElementById(n.id)
+    if (el && el.getBoundingClientRect().top <= limit) current = n.id
+  }
+  activeSection.value = current
+}
 
 // Stock in minus stock out for one Top Adjusted row.
 function netInfo(item) {
@@ -1739,50 +1907,64 @@ function totalsText(list, fallbackTotal, sign) {
 }
 
 /* ════════════════════════════════════════════════════════════
-   SUMMARY CARDS  (compact + clickable)
-   Each card jumps to the section that holds its data. The ones that
-   describe a kind of movement also filter the Full History table.
-     Total Adjustments → Full History (all rows)
-     Total Stock In    → Full History, stock in only
-     Total Stock Out   → Full History, stock out only
-     Manual Adjustments→ Full History (all rows)
-     Cut Pieces Sold   → Full History, cut sales only
-     Service Fees      → Extra Services
+   SUMMARY CARDS (compact + clickable)
+   Movement cards open the history modal (pre-filtered);
+   Service Fees jumps to the Extra Services section.
 ════════════════════════════════════════════════════════════ */
 const kpiCards = computed(() => {
   const s = summaryDisplay.value
   return [
-    { key: 'adj',    label: 'Total Adjustments',  value: formatNumber(s.total_adjustments),  icon: 'fa-sliders',               color: 'orange', featured: true,
-      target: 'sec-logs', filter: 'all',       hint: 'Go to all inventory logs' },
-    { key: 'in',     label: 'Total Stock In',     value: '+' + formatNumber(s.total_stock_in),  icon: 'fa-download',            color: 'green',  tone: 'green',
-      target: 'sec-logs', filter: 'stock_in',  hint: 'Show stock in logs' },
-    { key: 'out',    label: 'Total Stock Out',    value: '-' + formatNumber(s.total_stock_out), icon: 'fa-arrow-up-from-bracket', color: 'red',  tone: 'red', alert: true,
-      target: 'sec-logs', filter: 'stock_out', hint: 'Show stock out logs' },
-    { key: 'manual', label: 'Manual Adjustments', value: formatNumber(s.manual_adjustments), icon: 'fa-pen-to-square',         color: 'violet', tone: 'violet',
-      target: 'sec-logs', filter: 'all',       hint: 'Go to inventory logs' },
-    { key: 'cut',    label: 'Cut Pieces Sold',    value: formatNumber(s.cut_count),          icon: 'fa-scissors',              color: 'orange',
-      target: 'sec-logs', filter: 'cut',       hint: 'Show cut sales' },
-    { key: 'svc',    label: 'Service Fees',       value: peso(s.service_revenue),            icon: 'fa-screwdriver-wrench',    color: 'green',  tone: 'green',
-      target: 'sec-services', filter: null,    hint: 'Go to extra services' },
-  ]
+    { key: 'adj',    label: 'Total adjustments',  value: formatNumber(s.total_adjustments),    icon: 'fa-sliders',               color: 'orange', featured: true,
+      target: 'history', filter: 'all',       hint: 'Open all inventory logs', action: 'View history' },
+    { key: 'in',     label: 'Total stock in',     value: '+' + formatNumber(s.total_stock_in),  icon: 'fa-download',              color: 'green',  tone: 'green',
+      target: 'history', filter: 'stock_in',  hint: 'Open stock in logs', action: 'View stock in' },
+    { key: 'out',    label: 'Total stock out',    value: '-' + formatNumber(s.total_stock_out), icon: 'fa-arrow-up-from-bracket', color: 'red',    tone: 'red', alert: true,
+      target: 'history', filter: 'stock_out', hint: 'Open stock out logs', action: 'View stock out' },
+    { key: 'manual', label: 'Manual adjustments', value: formatNumber(s.manual_adjustments),    icon: 'fa-pen-to-square',         color: 'violet', tone: 'violet',
+      target: 'history', filter: 'all',       hint: 'Open all inventory logs', action: 'View history' },
+    { key: 'cut',    label: 'Cut pieces sold',    value: formatNumber(s.cut_count),             icon: 'fa-scissors',              color: 'orange',
+      target: 'history', filter: 'cut',       hint: 'Open cut sales', action: 'View cut sales' },
+    { key: 'svc',    label: 'Service fees',       value: peso(s.service_revenue),               icon: 'fa-screwdriver-wrench',    color: 'green',  tone: 'green',
+      target: 'sec-services', filter: null,    hint: 'Go to extra services', action: 'View services' },
+  ].map((c) => ({ ...c, zero: /^[+-]?₱?0(\.0+)?$/.test(c.value) }))
 })
 
-/* ── Full History filter (set by the cards) ── */
-const logFilter = ref('all') // 'all' | 'stock_in' | 'stock_out' | 'cut'
-const LOG_FILTER_LABELS = { stock_in: 'stock in', stock_out: 'stock out', cut: 'cut sales' }
-const logFilterLabel = computed(() => LOG_FILTER_LABELS[logFilter.value] || 'all')
-
-function logMatchesFilter(item) {
-  switch (logFilter.value) {
-    case 'stock_in':  return item.type === 'stock_in'
-    case 'stock_out': return item.type === 'stock_out'
-    case 'cut':       return !!item.is_cut
-    default:          return true
-  }
+function onKpiClick(c) {
+  if (c.target === 'history') openHistory(c.filter || 'all')
+  else jumpTo(c.target)
 }
-const filteredLogCount = computed(() => inventoryLogs.value.filter(logMatchesFilter).length)
 
-// Quick filter chips above the Full History table (with live counts)
+// Highlight flash on the section we just jumped to
+const flashId = ref('')
+let flashTimer = null
+
+async function jumpTo(id) {
+  await nextTick()
+  const el = document.getElementById(id)
+  if (!el) return
+  activeSection.value = id
+  const smooth = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  flashId.value = id
+  clearTimeout(flashTimer)
+  flashTimer = setTimeout(() => { flashId.value = '' }, 1600)
+}
+
+/* ── BREAKDOWN MODAL (opened from the history modal for Stock In / Stock Out) ──
+   Each product shows its total, then one line per size (VariantLabel). */
+const breakdown = ref({ open: false, type: 'stock_in' })
+
+function openBreakdown(type) { breakdown.value = { open: true, type } }
+function closeBreakdown() { breakdown.value.open = false }
+
+/* ── ALL HISTORY MODAL ──
+   Every movement of the period with quick filters and a search box.
+   Rows are added 50 at a time so a long period stays fast. */
+const HISTORY_PAGE = 50
+const histModal = ref({ open: false, filter: 'all', q: '', sort: 'newest', limit: HISTORY_PAGE })
+let histOpener = null // the element that opened the modal, so focus goes back to it on close
+const histSearchEl = ref(null)
+
 const LOG_FILTERS = [
   { key: 'all',       label: 'All' },
   { key: 'stock_in',  label: 'Stock in' },
@@ -1798,70 +1980,77 @@ const logCounts = computed(() => {
     cut: l.filter((i) => i.is_cut).length,
   }
 })
-function setLogFilter(key) {
-  logFilter.value = key
-  if (dtLogs) dtLogs.draw()
-}
 
-// DataTables custom search: only applies to the Full History table.
-// Rows are rendered by Vue in the same order as inventoryLogs, so dataIndex lines up.
-const logsSearchFn = (settings, data, dataIndex) => {
-  if (!settings.nTable || settings.nTable.id !== 'inventoryLogsTable') return true
-  if (logFilter.value === 'all') return true
-  const item = inventoryLogs.value[dataIndex]
-  return item ? logMatchesFilter(item) : true
-}
-let logsSearchRegistered = false
-function registerLogsSearch() {
-  if (logsSearchRegistered || !window.$ || !$.fn || !$.fn.dataTable) return
-  $.fn.dataTable.ext.search.push(logsSearchFn)
-  logsSearchRegistered = true
-}
-function unregisterLogsSearch() {
-  if (!logsSearchRegistered) return
-  const list = $.fn.dataTable.ext.search
-  const i = list.indexOf(logsSearchFn)
-  if (i > -1) list.splice(i, 1)
-  logsSearchRegistered = false
-}
-
-function clearLogFilter() {
-  logFilter.value = 'all'
-  if (dtLogs) dtLogs.draw()
-}
-
-// Highlight flash on the section we just jumped to
-const flashId = ref('')
-let flashTimer = null
-
-async function jumpTo(id, filter = null) {
-  if (filter !== null) {
-    logFilter.value = filter
-    if (dtLogs) dtLogs.draw()
+function openHistory(filter = 'all', query = '') {
+  histOpener = document.activeElement
+  histModal.value = {
+    open: true,
+    filter: typeof filter === 'string' ? filter : 'all',
+    q: typeof query === 'string' ? query : '',
+    sort: 'newest',
+    limit: HISTORY_PAGE,
   }
-  await nextTick()
-  const el = document.getElementById(id)
-  if (!el) return
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  flashId.value = id
-  clearTimeout(flashTimer)
-  flashTimer = setTimeout(() => { flashId.value = '' }, 1600)
+  // Keyboard users land straight in the search box; touch users are left alone so the keyboard doesn't pop up.
+  nextTick(() => {
+    if (histSearchEl.value && window.matchMedia && window.matchMedia('(hover: hover)').matches) histSearchEl.value.focus()
+  })
+}
+function closeHistory() {
+  if (!histModal.value.open) return
+  histModal.value.open = false
+  nextTick(() => {
+    if (histOpener && histOpener.focus && document.contains(histOpener)) histOpener.focus()
+    histOpener = null
+  })
+}
+function setHistoryFilter(key) { histModal.value.filter = key; histModal.value.limit = HISTORY_PAGE }
+function onHistorySearch() { histModal.value.limit = HISTORY_PAGE }
+function showMoreHistory() { histModal.value.limit += HISTORY_PAGE }
+function clearHistorySearch() {
+  histModal.value.q = ''
+  histModal.value.limit = HISTORY_PAGE
+  if (histSearchEl.value) histSearchEl.value.focus()
+}
+function resetHistoryFilters() {
+  histModal.value.filter = 'all'
+  histModal.value.q = ''
+  histModal.value.limit = HISTORY_PAGE
 }
 
-/* ── KPI BREAKDOWN (opened from the filter bar for Stock In / Stock Out) ──
-   Each product shows its total, then one line per size (VariantLabel). */
-const breakdown = ref({ open: false, type: 'stock_in' })
+const historyAll = computed(() => {
+  const f = histModal.value.filter
+  const q = String(histModal.value.q || '').trim().toLowerCase()
+  const list = inventoryLogs.value.filter((i) => {
+    if (f === 'stock_in' && i.type !== 'stock_in') return false
+    if (f === 'stock_out' && i.type !== 'stock_out') return false
+    if (f === 'cut' && !i.is_cut) return false
+    if (!q) return true
+    const hay = [i.ProductName, i.SKU, i.VariantLabel, i.CategoryName, i.notes, i.type_pill?.label, i.qty_info?.caption]
+      .filter(Boolean).join(' ').toLowerCase()
+    return hay.includes(q)
+  })
+  const dir = histModal.value.sort === 'oldest' ? 1 : -1
+  return [...list].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) * dir)
+})
+const historyRows = computed(() => historyAll.value.slice(0, histModal.value.limit))
 
-function openBreakdown(type) { breakdown.value = { open: true, type } }
-function closeBreakdown() { breakdown.value.open = false }
+// Esc closes the top-most layer first: picker → breakdown → history.
 function onEscKey(e) {
   if (e.key !== 'Escape') return
   if (pickerOpen.value) closePicker(true)
   else if (breakdown.value.open) closeBreakdown()
+  else if (histModal.value.open) closeHistory()
 }
 
+// Freeze the page behind an open modal so it doesn't scroll underneath.
+const anyModalOpen = computed(() => histModal.value.open || breakdown.value.open)
+watch(anyModalOpen, (open) => {
+  const el = topScroller || document.body
+  el.style.overflow = open ? 'hidden' : ''
+})
+
 const breakdownTitle = computed(() =>
-  breakdown.value.type === 'stock_in' ? 'Stock In breakdown' : 'Stock Out breakdown'
+  breakdown.value.type === 'stock_in' ? 'Stock in breakdown' : 'Stock out breakdown'
 )
 
 const breakdownRows = computed(() => {
@@ -1913,9 +2102,14 @@ const breakdownByUnit = computed(() => {
 })
 
 function animateSummaryTo(target, duration = 750) {
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const keys = Object.keys(summaryDisplay.value)
+  if (reduce) {
+    keys.forEach((key) => { summaryDisplay.value[key] = num(target[key]) })
+    return
+  }
   const start = performance.now()
   const from = { ...summaryDisplay.value }
-  const keys = Object.keys(summaryDisplay.value)
   const tick = (now) => {
     const progress = Math.min((now - start) / duration, 1)
     const eased = 1 - Math.pow(1 - progress, 3)
@@ -1941,10 +2135,8 @@ function computeRange() {
   }
   if (periodMode.value === 'month') {
     const [year, month] = selectedMonth.value.split('-').map(Number)
-    const from = `${selectedMonth.value}-01`
     const lastDay = new Date(year, month, 0).getDate()
-    const to = `${selectedMonth.value}-${pad(lastDay)}`
-    return { from, to }
+    return { from: `${selectedMonth.value}-01`, to: `${selectedMonth.value}-${pad(lastDay)}` }
   }
   if (periodMode.value === 'range') {
     return { from: rangeStart.value, to: rangeEnd.value }
@@ -1996,19 +2188,13 @@ const execSummary = computed(() => {
   return parts.join(' ')
 })
 
-// ── DataTables instances ──
-let dtTop    = null
-let dtLogs   = null
-
-import 'https://code.jquery.com/jquery-3.5.1.min.js'
-import 'https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js'
-
+/* ── DATE HELPERS ── */
 // A row logged when a product is first created (opening stock).
 function isNewProduct(item) {
   return item?.notes === 'New product added'
 }
 
-// Backend sends naive local (Asia/Manila) datetime strings — parse the parts directly.
+// Backend sends naive local (Asia/Manila) datetime strings, so parse the parts directly.
 function parseLocal(raw) {
   const match = String(raw ?? '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/)
   if (!match) return null
@@ -2053,7 +2239,7 @@ async function loadInventoryLogs({ topLimit = PAGE_SMALL, dateFromVal = null, da
       ...res.data.summary,
     }
     recentActivity.value      = (res.data.recent_activity ?? []).map(withQty)
-    topAdjustedProducts.value = res.data.top_adjusted_products
+    topAdjustedProducts.value = res.data.top_adjusted_products ?? []
     inventoryLogs.value       = (res.data.inventory_logs ?? []).map(withQty)
     services.value            = res.data.services ?? []
     svcPage.value             = 1
@@ -2066,7 +2252,9 @@ async function loadInventoryLogs({ topLimit = PAGE_SMALL, dateFromVal = null, da
   }
 }
 
-/* ── report actions: Copy / CSV / Print ── */
+/* ════════════════════════════════════════════════════════════
+   REPORT ACTIONS: Copy / CSV / Print
+════════════════════════════════════════════════════════════ */
 function buildReportText() {
   const lines = []
   lines.push(`Inventory Logs — ${filterLabel.value}`)
@@ -2081,16 +2269,12 @@ function buildReportText() {
   lines.push(`  Service Fees: ${peso(summary.value.service_revenue)} (worker ${peso(summary.value.worker_payout)}, owner ${peso(summary.value.owner_share)})`)
   lines.push('')
 
+  const logLine = (item, withCategory) =>
+    `  ${item.ProductName} (${item.SKU})${item.VariantLabel ? ' – ' + item.VariantLabel : ''} — ${withCategory ? item.CategoryName + ', ' : ''}${item.type}${isNewProduct(item) ? ' [New]' : ''}${item.is_cut ? ' [' + cutText(item) + ']' : ''}${isRemnantLog(item) ? ' [' + remnantText(item) + ']' : ''}, qty ${logQty(item)}, ${formatLocalDate(item.created_at)}${item.notes ? ` — ${item.notes}` : ''}`
+
   lines.push('Recent Activity')
-  if (recentActivity.value.length) {
-    recentActivity.value.forEach((item) => {
-      lines.push(
-        `  ${item.ProductName} (${item.SKU})${item.VariantLabel ? ' – ' + item.VariantLabel : ''} — ${item.type}${isNewProduct(item) ? ' [New]' : ''}${item.is_cut ? ' [' + cutText(item) + ']' : ''}${isRemnantLog(item) ? ' [' + remnantText(item) + ']' : ''}, qty ${logQty(item)}, ${formatLocalDate(item.created_at)}${item.notes ? ` — ${item.notes}` : ''}`
-      )
-    })
-  } else {
-    lines.push('  No recent activity recorded.')
-  }
+  if (recentActivity.value.length) recentActivity.value.forEach((item) => lines.push(logLine(item, false)))
+  else lines.push('  No recent activity recorded.')
   lines.push('')
 
   lines.push('Top Adjusted Products')
@@ -2118,15 +2302,8 @@ function buildReportText() {
   lines.push('')
 
   lines.push('Full Inventory Logs')
-  if (inventoryLogs.value.length) {
-    inventoryLogs.value.forEach((item) => {
-      lines.push(
-        `  ${item.ProductName} (${item.SKU})${item.VariantLabel ? ' – ' + item.VariantLabel : ''} — ${item.CategoryName}, ${item.type}${isNewProduct(item) ? ' [New]' : ''}${item.is_cut ? ' [' + cutText(item) + ']' : ''}${isRemnantLog(item) ? ' [' + remnantText(item) + ']' : ''}, qty ${logQty(item)}, ${formatLocalDate(item.created_at)}${item.notes ? ` — ${item.notes}` : ''}`
-      )
-    })
-  } else {
-    lines.push('  No logs recorded.')
-  }
+  if (inventoryLogs.value.length) inventoryLogs.value.forEach((item) => lines.push(logLine(item, true)))
+  else lines.push('  No logs recorded.')
 
   return lines.join('\n')
 }
@@ -2252,29 +2429,18 @@ function exportCSV() {
 }
 
 /* ── PRINT ──
-   The Full History table and the Extra Services list are paginated on
-   screen. For paper they are switched to "show all" (and any card filter is
-   cleared) first so nothing is cut off, then put back after the print
-   dialog closes. */
-let printRestoreLen = null
-let printRestoreFilter = null
-
+   The Extra Services list is paginated on screen. For paper it is switched
+   to "show all" first so nothing is cut off, then put back after the print
+   dialog closes. The full movement list is built only while printing. */
 async function printReport() {
   if (printing.value) return
   printing.value = true
   try {
     closePicker()
     closeBreakdown()
+    closeHistory()
     printGeneratedAt.value = new Date().toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })
-
     printAll.value = true
-    printRestoreFilter = logFilter.value
-    logFilter.value = 'all'
-
-    if (dtLogs) {
-      printRestoreLen = dtLogs.page.len()
-      dtLogs.page.len(-1).draw(false)
-    }
     await nextTick()
     // One extra frame so the expanded rows are painted before the dialog opens.
     await new Promise((r) => requestAnimationFrame(r))
@@ -2286,36 +2452,20 @@ async function printReport() {
 
 function restoreAfterPrint() {
   printAll.value = false
-  if (printRestoreFilter !== null) {
-    logFilter.value = printRestoreFilter
-    printRestoreFilter = null
-  }
-  if (dtLogs) {
-    if (printRestoreLen) dtLogs.page.len(printRestoreLen)
-    dtLogs.draw(false)
-  }
-  printRestoreLen = null
 }
 
 /* ────────────────────────────────────────────────────────────
    DataTables + Vue: never patch a live DataTable against
    Vue-rendered rows. Destroy BEFORE data changes, let Vue
-   re-render, then create fresh instances.
-
-   autoWidth is off so the column widths set in the template
-   are respected and the tables fit without sideways scrolling.
-
-   Page sizes: Recent Activity and Top Adjusted show at most 10
-   rows per page. Full History shows at most 15.
-
-   searchPlaceholder: on phones the "Search:" label is hidden by CSS
-   and the placeholder tells people what the box is for.
+   re-render, then create a fresh instance.
+   Top Adjusted shows at most 10 rows per page.
 ──────────────────────────────────────────────────────────── */
+let dtTop = null
 const SMALL_MENU = [[5, 10], [5, 10]]
-const LOGS_MENU  = [[10, 15], [10, 15]]
 const DT_LANGUAGE = { searchPlaceholder: 'Search…' }
 
 function initTopTable() {
+  if (!document.getElementById('topAdjustedTable')) return // empty period: nothing to enhance
   dtTop = $('#topAdjustedTable').DataTable({
     dom: '<"inv-dt-toolbar inv-dt-toolbar--right"lf>rtip',
     order: [],
@@ -2338,26 +2488,8 @@ function initTopTable() {
   })
 }
 
-function initLogsTable() {
-  registerLogsSearch()
-  dtLogs = $('#inventoryLogsTable').DataTable({
-    dom: '<"inv-dt-toolbar inv-dt-toolbar--right"lf>rtip',
-    pageLength: PAGE_LOGS,
-    lengthMenu: LOGS_MENU,
-    order: [],
-    autoWidth: false,
-    language: DT_LANGUAGE,
-  })
-}
-
-function initAllTables() {
-  initTopTable()
-  initLogsTable()
-}
-
 function destroyAllTables() {
-  if (dtTop)    { dtTop.destroy();    dtTop = null }
-  if (dtLogs)   { dtLogs.destroy();   dtLogs = null }
+  if (dtTop) { dtTop.destroy(); dtTop = null }
 }
 
 async function applyDateFilter() {
@@ -2365,18 +2497,14 @@ async function applyDateFilter() {
   isFiltering.value = true
   try {
     destroyAllTables()
-    // A new period starts with the full list again.
-    logFilter.value = 'all'
-
     const { from, to } = computeRange()
     await loadInventoryLogs({
       topLimit:    currentTopLimit.value,
       dateFromVal: from,
       dateToVal:   to,
     })
-
     await nextTick()
-    initAllTables()
+    initTopTable()
   } finally {
     isFiltering.value = false
   }
@@ -2394,18 +2522,15 @@ onMounted(async () => {
   topScroller = findScrollParent(rootEl.value)
   ;(topScroller || window).addEventListener('scroll', onTopScroll, { passive: true })
   onTopScroll()
-  if (window.ResizeObserver) {
-    stackObserver = new ResizeObserver(updateStickyHeight)
-    if (stickyStack.value) stackObserver.observe(stickyStack.value)
-    if (periodBar.value) stackObserver.observe(periodBar.value)
+  if (window.ResizeObserver && periodBar.value) {
+    barObserver = new ResizeObserver(updateStickyHeight)
+    barObserver.observe(periodBar.value)
   }
   const { from, to } = computeRange()
   await loadInventoryLogs({ dateFromVal: from, dateToVal: to })
   await nextTick()
 
-  setTimeout(() => {
-    initAllTables()
-  }, 200)
+  setTimeout(initTopTable, 200)
 })
 
 onBeforeUnmount(() => {
@@ -2414,24 +2539,22 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocPointer)
   window.removeEventListener('resize', onResize)
   window.removeEventListener('orientationchange', onResize)
-  if (stackObserver) { stackObserver.disconnect(); stackObserver = null }
+  if (barObserver) { barObserver.disconnect(); barObserver = null }
   ;(topScroller || window).removeEventListener('scroll', onTopScroll)
+  ;(topScroller || document.body).style.overflow = ''
   clearTimeout(flashTimer)
   destroyAllTables()
-  unregisterLogsSearch()
 })
 </script>
 
 <!-- ─── SCOPED: page layout & component styles ────────────
-     Breakpoints used below (same as the Reports page):
-       ≥1500px  large screens (roomier gaps and cards)
-       ≤1100px  tablet landscape (summary cards scroll sideways in one short row, tighter shell bleed)
-       ≤900px   tablet / phone: only the slim period bar is pinned,
-                tables turn into labelled cards
-       ≤700px   phone: edge-to-edge layout, export row moves to the header,
-                picker + breakdown become bottom sheets, summary cards go 2 × 3
-       ≤480px   small phone: tighter cards
-       ≤380px   very narrow phones: one field per line in the row cards
+     Breakpoints (same as the Reports page):
+       ≥1500px  large screens (roomier gaps)
+       ≥1360px  bento: two-column rows
+       ≤1100px  tablet landscape (summary cards scroll sideways)
+       ≤900px   tablet / phone: tables turn into labelled cards, back-to-top button
+       ≤700px   phone: edge-to-edge, export row in header, bottom sheets, 2 × 3 summary cards
+       ≤380px   very narrow phones: one field per line in row cards
 ──────────────────────────────────────────────────────────── -->
 <style scoped>
 @import url('https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css');
@@ -2465,25 +2588,18 @@ onBeforeUnmount(() => {
   --il-blue-icon:      #DBEAFE;
   --il-violet-icon:    #E0E7FF;
   --il-red-icon:       #FFE4E6;
+  --il-amber-icon:     #FEF3C7;
 
-  --radius: 16px;
+  --radius: 20px;
   --il-ease: cubic-bezier(.16, 1, .3, 1);
 
-  /* Height of the pinned bar / stack (set from script). "Jump to section" uses it
-     so the target stops just below it. */
+  /* Height of the pinned period bar (set from script). "Jump to section" uses it. */
   --sticky-h: 0px;
 
-  /* ── SPACE TUNING (same values as Home and Reports) ───────────
-     The app shell (Layout.vue) adds its own padding around every page.
-     --bleed-x / --bleed-y let this page reclaim part of that padding
-     (left, right and top) on EVERY screen size; each breakpoint below sets
-     its own values. --il-pad-x is the page's own inner side padding.
-     Raise a bleed value to push content closer to the edge; lower it (or set
-     it to 0px) if content ever touches the sidebar, top bar or screen edge.
-
-     IMPORTANT: do NOT add `max-width: 100%` to .inv-logs. It caps the width at
-     the shell's content box, so the negative right margin below can no longer
-     stretch the page and a strip on the right is left empty. */
+  /* SPACE TUNING: --bleed-x / --bleed-y reclaim part of the app shell's padding
+     (same values as Home and Reports). --il-pad-x is the page's own side padding.
+     Do NOT add `max-width: 100%` here: it would stop the negative margins from
+     stretching the page and leave an empty strip on the right. */
   --bleed-x: 30px;
   --bleed-y: 26px;
   --il-gap: 16px;
@@ -2498,8 +2614,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: var(--il-gap);
   transition: background-color 0.22s ease;
-  /* `clip` (not `hidden`) so nothing can cause sideways scroll on phones
-     WITHOUT breaking the sticky bar. */
+  /* `clip` (not `hidden`) stops sideways scroll without breaking the sticky bar. */
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
 }
@@ -2510,43 +2625,33 @@ html[data-theme="dark"] .inv-logs {
   --il-blue-icon:    rgba(59,130,246,0.18);
   --il-violet-icon:  rgba(99,102,241,0.18);
   --il-red-icon:     rgba(244,63,94,0.18);
+  --il-amber-icon:   rgba(245,158,11,0.16);
   --il-green-soft:   rgba(16,185,129,0.16);
   --il-red-soft:     rgba(244,63,94,0.16);
 }
 
 .inv-logs button:focus-visible,
-.inv-logs a:focus-visible { outline: 2px solid var(--il-accent); outline-offset: 2px; }
+.inv-logs a:focus-visible,
+.inv-logs input:focus-visible { outline: 2px solid var(--il-accent); outline-offset: 2px; }
 
-/* Snappier taps on touch screens (no 300ms delay / double-tap zoom on controls) */
+/* Snappier taps on touch screens */
 .inv-logs button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
-/* ── TOP BLOCK ──
-   display: contents removes this wrapper from the layout, so the header
-   becomes a direct child of .inv-logs. */
+/* ── PAGE HEADER ──
+   .page-top is display: contents so the header becomes a direct child of .inv-logs. */
 .page-top { display: contents; }
-
-/* ── PAGE HEADER ── */
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .page-heading { min-width: 0; }
-.page-title  { font-size: 26px; font-weight: 800; color: var(--il-text-primary); letter-spacing: -.03em; margin: 0; }
-.page-sub    { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--il-text-secondary); }
+.page-title   { font-size: 26px; font-weight: 800; color: var(--il-text-primary); letter-spacing: -.03em; margin: 0; }
+.page-sub     { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--il-text-secondary); }
 .page-updated { display: none; margin: 4px 0 0; font-size: 11.5px; font-weight: 600; color: var(--il-text-muted); }
 .chip { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 20px; white-space: nowrap; }
-.chip--live { color: var(--il-green); background: var(--il-green-soft); }
 .chip--muted { color: var(--il-text-secondary); background: var(--il-surface-raised); border: 1px solid var(--il-border); }
+.chip--live  { color: var(--il-green); background: var(--il-green-soft); }
 
-/* ── STICKY STACK: period bar + summary cards stay together ──
-   The page colour fills the stack and a soft halo (box-shadow) surrounds it,
-   so rows scrolling underneath are hidden around it instead of peeking out. */
-.sticky-stack {
-  position: sticky; top: 0; z-index: 30;
-  display: flex; flex-direction: column; gap: 10px;
-  background: var(--il-bg);
-  box-shadow: 0 0 0 8px var(--il-bg);
-  transition: background-color 0.22s ease, box-shadow 0.22s ease;
-}
-
-/* Jump-to-section targets stop just below the pinned bar */
+/* ── TOP BLOCK ──
+   On screen this wrapper disappears (display: contents) so only the period bar is pinned. */
+.top-block { display: contents; }
 .sec-anchor { scroll-margin-top: calc(var(--sticky-h, 0px) + 16px); }
 
 /* ── EXPORT BUTTONS ── */
@@ -2568,14 +2673,16 @@ html[data-theme="dark"] .inv-logs {
 .rt-btn--primary { background: var(--il-accent); border-color: var(--il-accent); color: #fff; }
 .rt-btn--primary:hover:not(:disabled) { background: #FB923C; border-color: #FB923C; color: #fff; }
 
-/* ── PERIOD BAR (lives inside the sticky stack) ── */
+/* ── PERIOD BAR (the one pinned element) ── */
 .period-bar {
+  position: sticky; top: var(--stack-top, 0px); z-index: 30;
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 10px 12px;
   background: var(--il-surface);
   border: 1px solid var(--il-border);
   border-radius: 14px;
-  box-shadow: var(--il-shadow);
+  /* The halo hides rows scrolling underneath instead of letting them peek out. */
+  box-shadow: 0 0 0 6px var(--il-bg), var(--il-shadow);
 }
 .period-nav { display: flex; align-items: center; gap: 6px; }
 .period-end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
@@ -2590,6 +2697,7 @@ html[data-theme="dark"] .inv-logs {
   border-radius: 11px;
 }
 .seg-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   border: none; background: transparent; cursor: pointer;
   font-family: inherit; font-size: 12.5px; font-weight: 600;
   color: var(--il-text-muted);
@@ -2598,6 +2706,12 @@ html[data-theme="dark"] .inv-logs {
 }
 .seg-btn:hover:not(.seg-btn--active) { color: var(--il-text-primary); }
 .seg-btn--active { background: var(--il-accent); color: #fff; }
+.seg--sm .seg-btn { padding: 6px 12px; }
+.seg-count {
+  font-size: 11px; font-weight: 700; min-width: 20px; padding: 0 6px; text-align: center; border-radius: 10px;
+  background: var(--il-surface-raised); color: var(--il-text-muted); font-variant-numeric: tabular-nums;
+}
+.seg-btn--active .seg-count { background: rgba(255,255,255,.24); color: #fff; }
 
 .icon-btn {
   width: 36px; height: 36px; border-radius: 10px; cursor: pointer; flex-shrink: 0;
@@ -2618,7 +2732,7 @@ html[data-theme="dark"] .inv-logs {
 }
 .link-btn:hover:not(:disabled) { background: var(--il-accent-soft); }
 .link-btn:disabled { opacity: .5; cursor: default; }
-.link-btn--current i { margin-right: 6px; font-size: 11px; }
+.link-btn i { margin-right: 6px; font-size: 11px; }
 
 /* ── NOTICE ── */
 .notice {
@@ -2632,8 +2746,7 @@ html[data-theme="dark"] .inv-logs {
 
 /* ── CALENDAR PICKER ── */
 .picker { position: relative; }
-.picker-backdrop { display: none; }
-.pk-grab { display: none; }
+.picker-backdrop, .pk-grab { display: none; }
 .picker-trigger {
   display: inline-flex; align-items: center; gap: 10px;
   height: 36px; min-width: 200px; padding: 0 12px 0 13px;
@@ -2652,8 +2765,6 @@ html[data-theme="dark"] .inv-logs {
 .picker-trigger--open { border-color: var(--il-accent); box-shadow: 0 0 0 3px var(--il-accent-soft); }
 .picker-trigger--open .picker-caret { transform: rotate(180deg); }
 
-/* Compact dropdown: narrower, tighter padding / spacing, and it never grows taller
-   than the screen (scrolls inside itself as a last resort). */
 .picker-pop {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 40;
   width: 272px; max-width: calc(100vw - 32px);
@@ -2669,11 +2780,9 @@ html[data-theme="dark"] .inv-logs {
 .pop-enter-active, .pop-leave-active { transition: opacity .16s ease, transform .2s var(--il-ease); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-6px) scale(.97); }
 
-/* One / Range switch inside the dropdown: full width, equal halves */
 .pk-span { display: flex; width: 100%; margin-bottom: 8px; }
-.pk-span.seg--sm .seg-btn { flex: 1; text-align: center; padding: 5px 6px; font-size: 12px; }
+.pk-span .seg-btn { flex: 1; padding: 5px 6px; font-size: 12px; }
 
-/* Range picker: From → To boxes + hint */
 .pk-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
 .pk-range-box {
   min-width: 0; padding: 5px 9px;
@@ -2681,7 +2790,7 @@ html[data-theme="dark"] .inv-logs {
   background: var(--il-surface-sunken);
   transition: border-color .15s ease, box-shadow .15s ease;
 }
-.pk-range-box span { display: block; font-size: 9.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--il-text-faint); }
+.pk-range-box span { display: block; font-size: 11px; font-weight: 600; color: var(--il-text-faint); }
 .pk-range-box strong { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 700; color: var(--il-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-range-box--active { border-color: var(--il-accent); box-shadow: 0 0 0 3px var(--il-accent-soft); }
 .pk-hint { margin: 0 0 8px; font-size: 11.5px; line-height: 1.35; font-weight: 600; color: var(--il-text-muted); }
@@ -2710,25 +2819,20 @@ html[data-theme="dark"] .inv-logs {
 .pk-title:disabled { cursor: default; }
 
 .pk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.pk-dow { text-align: center; padding: 2px 0 4px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--il-text-faint); }
+.pk-dow { text-align: center; padding: 2px 0 4px; font-size: 11px; font-weight: 600; color: var(--il-text-faint); }
 .pk-blank { display: block; }
-.pk-day {
-  position: relative; height: 31px; min-width: 0; padding: 0;
-  border: 1px solid transparent; border-radius: 9px; background: transparent; cursor: pointer;
-  font: inherit; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+.pk-day, .pk-cell {
+  position: relative; padding: 0;
+  border: 1px solid transparent; background: transparent; cursor: pointer;
+  font: inherit; font-weight: 600; font-variant-numeric: tabular-nums;
   color: var(--il-text-primary);
-  transition: background-color .14s ease, color .14s ease, border-color .14s ease, transform .14s var(--il-ease);
+  transition: background-color .14s ease, color .14s ease, border-color .14s ease;
 }
+.pk-day  { height: 31px; min-width: 0; border-radius: 9px;  font-size: 12.5px; }
 .pk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.pk-cell {
-  position: relative; height: 38px; padding: 0;
-  border: 1px solid transparent; border-radius: 10px; background: transparent; cursor: pointer;
-  font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
-  color: var(--il-text-primary);
-  transition: background-color .14s ease, color .14s ease, border-color .14s ease, transform .14s var(--il-ease);
-}
+.pk-cell { height: 38px; border-radius: 10px; font-size: 13px; font-weight: 700; }
 .pk-day:hover:not(:disabled):not(.pk-on),
-.pk-cell:hover:not(:disabled):not(.pk-on) { background: var(--il-accent-soft); color: var(--il-accent); transform: scale(1.05); }
+.pk-cell:hover:not(:disabled):not(.pk-on) { background: var(--il-accent-soft); color: var(--il-accent); }
 .pk-day:disabled, .pk-cell:disabled { opacity: .28; cursor: not-allowed; }
 .pk-today { border-color: var(--il-accent-border); color: var(--il-accent); }
 .pk-today::after {
@@ -2755,50 +2859,41 @@ html[data-theme="dark"] .inv-logs {
 .pk-link--muted { color: var(--il-text-muted); }
 .pk-link--muted:hover:not(:disabled) { background: var(--il-surface-raised); color: var(--il-text-primary); }
 
-/* ── SECTION ── */
-.section        { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.section-title  {
-  font-size: 17px; font-weight: 700; color: var(--il-text-primary);
-  margin: 0; letter-spacing: -.01em; transition: color 0.22s ease;
-}
-.card-eyebrow {
-  font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
-  color: var(--il-accent); text-transform: uppercase; margin: 0 0 4px;
-}
+/* ── SECTIONS ── */
+.section       { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.section-title { font-size: 17px; font-weight: 700; color: var(--il-text-primary); margin: 0; letter-spacing: -.01em; }
+.card-eyebrow  { font-size: 12px; font-weight: 700; color: var(--il-accent); margin: 0 0 4px; }
 
-/* ── KPI STRIP (compact, clickable, with a detail line) ──
-   All six cards sit on ONE row, each with the icon beside the text so the
-   cards stay short. minmax(0, 1fr) lets every column shrink evenly. When the
-   screen gets narrow the row scrolls sideways instead of growing taller;
-   on phones it becomes a 2 × 3 grid so nothing is hidden. */
-.kpi-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+/* Content dims and ignores taps while a new period loads */
+.bento, .kpi-strip { transition: opacity .2s ease; }
+.is-busy { opacity: .55; pointer-events: none; }
+
+/* ── SUMMARY CARDS ──
+   Six clickable cards in one row: small icon + label on top, number, action line.
+   Narrow screens scroll the row sideways; phones get a 2 × 3 grid. */
+.kpi-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 
 .kpi-card {
   appearance: none; -webkit-appearance: none;
+  position: relative; overflow: hidden; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
   font: inherit; text-align: left; cursor: pointer;
   background: var(--il-surface);
-  border-radius: 12px;
   border: 1px solid var(--il-border);
+  border-radius: 14px;
   box-shadow: var(--il-shadow);
-  padding: 9px 12px 11px;
-  position: relative; overflow: hidden;
-  min-width: 0;
-  transition: transform .18s ease, box-shadow .18s ease, background-color 0.22s ease, border-color 0.22s ease;
+  padding: 8px 12px 10px;
+  transition: box-shadow .18s ease, border-color .18s ease, background-color .22s ease;
 }
-.kpi-card:hover { transform: translateY(-1px); box-shadow: var(--il-shadow-lg); border-color: var(--il-accent-border); }
-.kpi-card:active { transform: translateY(0); }
-
+.kpi-card:hover { box-shadow: var(--il-shadow-lg); border-color: var(--il-accent-border); }
+.kpi-card:active { background: var(--il-surface-raised); }
 .kpi-card--featured { background: var(--il-accent-soft); border-color: var(--il-accent-border); }
-.kpi-card--alert { background: rgba(244,63,94,0.08); border-color: rgba(244,63,94,0.25); }
-html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); border-color: rgba(244,63,94,0.28); }
+.kpi-card--alert { background: var(--il-red-soft); border-color: rgba(244,63,94,0.25); }
 
-.kpi-card-inner { display: flex; flex-direction: row; align-items: center; gap: 10px; }
-
+.kpi-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kpi-icon-wrap {
-  width: 30px; height: 30px; border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 12px; flex-shrink: 0;
-  transition: background-color 0.22s ease;
+  width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 10.5px;
 }
 .kpi-icon-wrap--orange { background: var(--il-accent-soft);  color: var(--il-accent); }
 .kpi-icon-wrap--green  { background: var(--il-green-icon);   color: var(--il-green); }
@@ -2806,44 +2901,55 @@ html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); bor
 .kpi-icon-wrap--violet { background: var(--il-violet-icon);  color: var(--il-violet); }
 .kpi-icon-wrap--red    { background: var(--il-red-icon);     color: var(--il-red); }
 
-.kpi-body  { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .kpi-label {
-  font-size: 9.5px; font-weight: 600; color: var(--il-text-muted);
-  text-transform: uppercase; letter-spacing: .04em; line-height: 1.25; margin: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12px; font-weight: 600; color: var(--il-text-muted); line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .kpi-value {
-  font-size: 16px; font-weight: 800; color: var(--il-text-primary);
-  letter-spacing: -.03em; line-height: 1.2; margin: 0;
+  font-size: 19px; font-weight: 800; color: var(--il-text-primary);
+  letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  transition: color 0.22s ease;
 }
 .kpi-value--green  { color: var(--il-green); }
-.kpi-value--blue   { color: var(--il-blue); }
 .kpi-value--violet { color: var(--il-violet); }
 .kpi-value--red    { color: var(--il-red); }
+.kpi-value--zero   { color: var(--il-text-faint); } /* nothing happened: quiet the number */
 
-.kpi-accent-bar {
-  position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+.kpi-hint {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 600; color: var(--il-text-muted); line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.kpi-hint i { font-size: 9px; transition: transform .18s ease; }
+.kpi-card--featured .kpi-hint,
+.kpi-card:hover .kpi-hint { color: var(--il-accent); }
+.kpi-card:hover .kpi-hint i { transform: translateX(2px); }
+
+.kpi-accent-bar { position: absolute; bottom: 0; left: 0; right: 0; height: 2px; }
 .kpi-accent-bar--orange { background: linear-gradient(90deg, var(--il-accent), #FB923C); }
 .kpi-accent-bar--green  { background: var(--il-green); }
 .kpi-accent-bar--blue   { background: var(--il-blue); }
 .kpi-accent-bar--violet { background: var(--il-violet); }
 .kpi-accent-bar--red    { background: var(--il-red); }
 
-/* ── FILTER BAR (Full History, set by the cards) ── */
-.filter-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin: -6px 0 14px;
+/* ── SECTION JUMP BAR ── */
+.section-nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 12px 0 11px;
+  border: 1px solid var(--il-border); border-radius: 20px;
+  background: var(--il-surface); color: var(--il-text-secondary);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
-.filter-chip {
-  display: inline-flex; align-items: center; gap: 7px;
-  font-size: 12.5px; font-weight: 700; color: var(--il-accent);
-  background: var(--il-accent-soft); border: 1px solid var(--il-accent-border);
-  border-radius: 20px; padding: 4px 12px;
+.nav-chip i { font-size: 11px; color: var(--il-accent); }
+.nav-chip:hover { background: var(--il-surface-raised); border-color: var(--il-accent-border); color: var(--il-text-primary); }
+.nav-chip--active { background: var(--il-accent-soft); border-color: var(--il-accent-border); color: var(--il-accent); }
+.nav-count {
+  font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px;
+  background: var(--il-surface-sunken); color: var(--il-text-muted); font-variant-numeric: tabular-nums;
 }
-.filter-chip i { font-size: 10.5px; }
+.nav-chip--active .nav-count { background: var(--il-accent); color: #fff; }
 
 /* ── JUMP HIGHLIGHT ── */
 @keyframes il-flash {
@@ -2851,78 +2957,6 @@ html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); bor
   100% { box-shadow: 0 0 0 0 transparent, var(--il-shadow); }
 }
 .card--flash { animation: il-flash 1.4s ease-out; }
-
-/* ── BREAKDOWN MODAL ── */
-.il-modal-backdrop {
-  position: fixed; inset: 0; z-index: 1000;
-  background: rgba(8,10,16,.55);
-  display: flex; align-items: center; justify-content: center; padding: 20px;
-}
-.il-modal {
-  width: min(640px, 100%);
-  max-height: min(80vh, 640px);
-  display: flex; flex-direction: column; gap: 14px;
-  background: var(--il-surface);
-  border: 1px solid var(--il-border);
-  border-radius: var(--radius);
-  box-shadow: var(--il-shadow-lg);
-  padding: 22px 24px 18px;
-}
-.il-modal-grab { display: none; }
-.il-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.il-modal-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--il-text-primary); letter-spacing: -.01em; }
-.il-modal-close {
-  border: 1px solid var(--il-border-strong);
-  background: var(--il-surface-sunken);
-  color: var(--il-text-secondary);
-  width: 32px; height: 32px; border-radius: 9px; cursor: pointer; flex-shrink: 0;
-}
-.il-modal-close:hover { color: var(--il-text-primary); border-color: var(--il-accent-border); }
-
-.il-unit-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.il-unit-chip { font-size: 12.5px; font-weight: 700; border-radius: 20px; padding: 4px 12px; }
-.il-unit-chip--in  { background: var(--il-green-icon); color: var(--il-green); }
-.il-unit-chip--out { background: var(--il-red-icon);   color: var(--il-red); }
-
-.il-modal-body { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.il-break-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.il-break-table th {
-  text-align: left; padding: 8px 12px;
-  font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
-  color: var(--il-text-muted);
-  border-bottom: 1px solid var(--il-border);
-  position: sticky; top: 0; background: var(--il-surface);
-}
-.il-break-table td { padding: 10px 12px; border-bottom: 1px solid var(--il-border); }
-.il-break-table tbody tr:last-child td { border-bottom: none; }
-.il-empty { color: var(--il-text-muted); font-size: 13.5px; margin: 8px 0; text-align: center; }
-
-/* ── BREAKDOWN: per-size lines ── */
-.il-break-table .il-prod-row--has-sizes td { border-bottom: none; padding-bottom: 4px; }
-
-.il-var-row td {
-  padding: 6px 12px 6px 28px;
-  font-size: 13px;
-  background: var(--il-surface-sunken);
-  border-bottom: 1px solid var(--il-border);
-}
-.il-var-name {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-  font-weight: 600; color: var(--il-text-secondary);
-}
-.il-var-dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--il-accent); flex-shrink: 0;
-}
-.il-var-price {
-  font-size: 11px; font-weight: 700;
-  padding: 1px 8px; border-radius: 20px;
-  background: var(--il-accent-soft); color: var(--il-accent);
-}
-.il-var-note {
-  margin: 2px 0 0 14px; font-size: 11px; color: var(--il-text-faint);
-}
-.il-var-note i { font-size: 9.5px; margin-right: 3px; }
 
 /* ── CARDS ── */
 .card {
@@ -2932,27 +2966,44 @@ html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); bor
   box-shadow: var(--il-shadow);
   padding: 22px 24px 20px;
   min-width: 0;
-  transition: background-color 0.22s ease, border-color 0.22s ease;
+  transition: background-color .22s ease, border-color .22s ease;
 }
 .card-header {
   display: flex; align-items: flex-start; justify-content: space-between;
   margin-bottom: 18px; gap: 12px; flex-wrap: wrap;
 }
-.card-title {
-  font-size: 15.5px; font-weight: 700; color: var(--il-text-primary);
-  margin: 0; letter-spacing: -.01em; transition: color 0.22s ease;
+.card-head-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1 1 260px; }
+.card-head-end  { display: flex; align-items: center; gap: 8px; flex-shrink: 0; align-self: center; }
+.card-title { font-size: 15.5px; font-weight: 700; color: var(--il-text-primary); margin: 0; letter-spacing: -.01em; }
+.card-sub   { margin: 3px 0 0; max-width: 620px; font-size: 12.5px; line-height: 1.5; color: var(--il-text-muted); }
+.card-ico {
+  width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
 }
-.card-sub {
-  margin: 6px 0 0; max-width: 620px;
-  font-size: 12.5px; line-height: 1.5; color: var(--il-text-muted);
+.card-ico--orange { background: var(--il-accent-soft); color: var(--il-accent); }
+.card-ico--blue   { background: var(--il-blue-icon);   color: var(--il-blue); }
+.card-ico--green  { background: var(--il-green-icon);  color: var(--il-green); }
+.card-count {
+  white-space: nowrap;
+  font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 20px;
+  background: var(--il-surface-sunken); border: 1px solid var(--il-border); color: var(--il-text-secondary);
 }
 
-/* ── TABLE ──
-   Tables use a fixed layout with percentage column widths and wrapping
-   text, so every column is visible without sideways scrolling. */
+/* ── EMPTY STATES ── */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 32px 16px; text-align: center; color: var(--il-text-muted);
+}
+.empty-state i { font-size: 22px; color: var(--il-text-faint); margin-bottom: 6px; }
+.empty-state p { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--il-text-secondary); }
+.empty-state span { font-size: 12.5px; }
+
+/* ── TABLES ──
+   Fixed layout with percentage widths and wrapping text, so every column is
+   visible without sideways scrolling. */
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
-.data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .data-table--fixed { table-layout: fixed; }
 
 .data-table tbody td {
@@ -2962,29 +3013,40 @@ html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); bor
   border-bottom: 1px solid var(--il-border);
   white-space: normal;
   overflow-wrap: anywhere;
-  transition: color 0.22s ease, border-color 0.22s ease;
+  transition: color .22s ease, border-color .22s ease;
 }
-.data-table tbody tr:hover td   { background: var(--il-surface-raised); }
+.data-table tbody tr:hover td { background: var(--il-surface-raised); }
 .data-table tbody tr:last-child td { border-bottom: none; }
-
 .data-table tbody td.cell-notes { font-size: 12.5px; line-height: 1.5; }
 
 /* plain (non-DataTables) table needs its own header styling */
 .data-table--plain thead th {
-  background: var(--il-surface-raised); color: var(--il-text-muted);
-  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
-  text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--il-border);
+  background: var(--il-surface-sunken); color: var(--il-text-muted);
+  font-size: 12px; font-weight: 700;
+  text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--il-border);
 }
 
-.cell-product  { font-weight: 600; color: var(--il-text-primary); font-size: 13.5px; transition: color 0.22s ease; }
-.cell-sku      { font-size: 11px; color: var(--il-text-faint); margin-top: 2px; }
+.cell-product  { font-weight: 600; color: var(--il-text-primary); font-size: 13.5px; line-height: 1.3; }
+.cell-sku      { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--il-text-faint); }
 .cell-muted    { color: var(--il-text-secondary); }
 .cell-faint    { color: var(--il-text-muted); font-size: 12.5px; }
 .cell-positive { color: var(--il-green); font-weight: 700; }
 .cell-negative { color: var(--il-red);   font-weight: 700; }
+.cell-strong   { font-weight: 800; color: var(--il-text-primary); }
+.cell-pct      { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--il-text-muted); }
 
 .cell-date-day  { font-size: 12.5px; font-weight: 600; color: var(--il-text-secondary); }
 .cell-date-time { font-size: 11.5px; color: var(--il-text-muted); margin-top: 2px; }
+
+.cell-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
+.cell-prod { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cell-prod-text { min-width: 0; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11.5px; font-weight: 800; letter-spacing: .02em;
+  color: var(--il-accent); background: var(--il-accent-soft); border: 1px solid var(--il-accent-border);
+}
 
 .svc-total td {
   font-weight: 800; color: var(--il-text-primary);
@@ -2992,7 +3054,12 @@ html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); bor
 }
 .svc-total td span { font-weight: 600; color: var(--il-text-muted); font-size: 12px; }
 
-/* ── EXTRA SERVICES PAGER (matches the DataTables pagers) ── */
+/* Row colour bar: stock in / out / other at a glance */
+.data-table tbody tr.row--in td:first-child      { box-shadow: inset 3px 0 0 var(--il-green); }
+.data-table tbody tr.row--out td:first-child     { box-shadow: inset 3px 0 0 var(--il-red); }
+.data-table tbody tr.row--neutral td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
+
+/* ── PAGER (Extra Services; matches the DataTables pagers) ── */
 .svc-pager {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding-top: 12px;
@@ -3011,38 +3078,32 @@ html[data-theme="dark"] .kpi-card--alert { background: rgba(244,63,94,0.10); bor
 .svc-pg-btn:disabled { opacity: .4; cursor: not-allowed; }
 
 /* ── QUANTITY CELL ── */
-.qty-main {
-  font-size: 15px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2;
-  color: var(--il-text-primary);
-}
+.qty-main { font-size: 15px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--il-text-primary); }
 .qty-main--in      { color: var(--il-green); }
 .qty-main--out     { color: var(--il-red); }
 .qty-main--neutral { color: var(--il-amber); }
-.qty-caption {
-  margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--il-text-faint);
+.qty-caption { margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--il-text-faint); }
+.qty-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.qty-chip {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border-radius: 20px;
+  font-size: 11px; font-weight: 700; color: var(--il-text-primary); white-space: nowrap;
+  background: var(--il-surface-sunken); border: 1px solid var(--il-border);
 }
-.qty-details {
-  margin: 8px 0 0; padding: 6px 10px;
-  display: flex; flex-direction: column; gap: 3px;
-  background: var(--il-surface-sunken);
-  border-left: 3px solid var(--il-accent-border);
-  border-radius: 0 8px 8px 0;
-}
-.qty-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12px; }
-.qty-row dt { margin: 0; font-weight: 600; color: var(--il-text-muted); }
-.qty-row dd { margin: 0; font-weight: 700; color: var(--il-text-primary); white-space: nowrap; }
+.qty-chip em { font-style: normal; font-weight: 600; color: var(--il-text-muted); }
 
-/* ── UNIT PILL ── */
-.unit-pill {
-  display: inline-flex; align-items: center;
-  margin-left: 6px; padding: 1px 7px;
-  font-size: 10px; font-weight: 700; letter-spacing: .02em;
-  border-radius: 20px; background: #F5F5F4; color: #57534E; vertical-align: 1px;
+/* ── PILLS ── */
+.unit-pill, .size-pill, .category-pill {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 20px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .02em;
 }
+.unit-pill { background: #F5F5F4; color: #57534E; }
+.size-pill { color: var(--il-text-secondary); background: var(--il-surface-sunken); border: 1px solid var(--il-border); }
+.category-pill { color: var(--il-violet); background: #E0E7FF; }
 html[data-theme="dark"] .unit-pill { background: rgba(255,255,255,0.08); color: #C4C8D6; }
+html[data-theme="dark"] .category-pill { background: rgba(99,102,241,0.18); color: #A5B4FC; }
 
-/* ── STATUS PILLS ── */
-.pill-stack { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.pill-stack { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.pill-sub   { display: flex; flex-wrap: wrap; gap: 5px; }
 .status-pill {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11px; font-weight: 700;
@@ -3050,6 +3111,7 @@ html[data-theme="dark"] .unit-pill { background: rgba(255,255,255,0.08); color: 
   border-radius: 20px; padding: 4px 11px;
   white-space: nowrap;
 }
+.pill-sub .status-pill { font-size: 10.5px; padding: 3px 9px; }
 .status-pill i { font-size: 9.5px; }
 .status-pill--in      { background: #D1FAE5; color: #047857; }
 .status-pill--out     { background: #FFE4E6; color: #BE123C; }
@@ -3057,7 +3119,6 @@ html[data-theme="dark"] .unit-pill { background: rgba(255,255,255,0.08); color: 
 .status-pill--new     { background: #FEF3C7; color: #92400E; text-transform: none; }
 .status-pill--cut     { background: #FFEDD5; color: #C2410C; text-transform: none; }
 .status-pill--rem     { background: #DBEAFE; color: #1D4ED8; text-transform: none; }
-
 html[data-theme="dark"] .status-pill--in      { background: rgba(16,185,129,0.16); color: #4ADE80; }
 html[data-theme="dark"] .status-pill--out     { background: rgba(244,63,94,0.16);  color: #F87171; }
 html[data-theme="dark"] .status-pill--neutral { background: rgba(245,158,11,0.16); color: #FCD34D; }
@@ -3065,12 +3126,187 @@ html[data-theme="dark"] .status-pill--new     { background: rgba(245,158,11,0.18
 html[data-theme="dark"] .status-pill--cut     { background: rgba(251,146,60,0.18); color: #FDBA74; }
 html[data-theme="dark"] .status-pill--rem     { background: rgba(59,130,246,0.18); color: #93C5FD; }
 
-.category-pill {
-  display: inline-flex; font-size: 11px; font-weight: 600;
-  color: var(--il-violet); border-radius: 20px; padding: 3px 10px;
-  background: #E0E7FF;
+/* ── LATEST ACTIVITY TIMELINE ── */
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; position: relative; }
+.feed::before {
+  content: ''; position: absolute; left: 7px; top: 18px; bottom: 18px; width: 2px;
+  background: var(--il-border); border-radius: 2px;
 }
-html[data-theme="dark"] .category-pill { background: rgba(99,102,241,0.18); color: #A5B4FC; }
+.feed-item {
+  position: relative; display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 9px 8px 9px 32px; border-radius: 10px;
+  transition: background-color .16s ease;
+}
+.feed-item:hover { background: var(--il-surface-raised); }
+.feed-item::before {
+  content: ''; position: absolute; left: 2px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
+  border-radius: 50%; box-sizing: border-box;
+  background: var(--il-surface); border: 3px solid var(--il-text-faint);
+}
+.feed-item--in::before      { border-color: var(--il-green); }
+.feed-item--out::before     { border-color: var(--il-red); }
+.feed-item--neutral::before { border-color: #F59E0B; }
+.feed-main { flex: 1; min-width: 0; }
+.feed-name { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--il-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-meta { margin: 2px 0 0; font-size: 11.5px; color: var(--il-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-type { text-transform: capitalize; font-weight: 600; color: var(--il-text-secondary); }
+.feed-qty  { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; text-align: right; }
+.feed-qty .qty-main { padding: 3px 10px; border-radius: 20px; font-size: 12.5px; background: var(--il-surface-sunken); }
+.feed-qty .qty-main--in      { background: var(--il-green-icon); }
+.feed-qty .qty-main--out     { background: var(--il-red-icon); }
+.feed-qty .qty-main--neutral { background: var(--il-amber-icon); }
+.feed-cap { font-size: 10.5px; font-weight: 600; color: var(--il-text-faint); }
+
+/* Day labels inside the timeline + clickable rows */
+.feed-day {
+  list-style: none; padding: 12px 8px 4px 32px;
+  font-size: 12px; font-weight: 700; color: var(--il-text-faint);
+}
+.feed-day:first-child { padding-top: 0; }
+.feed-item { cursor: pointer; }
+.feed-item:focus-visible { outline: 2px solid var(--il-accent); outline-offset: -2px; }
+.row-link { cursor: pointer; }
+.row-link:focus-visible { outline: 2px solid var(--il-accent); outline-offset: -2px; }
+
+/* ── EXTRA SERVICES: totals strip ── */
+.svc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.svc-stat {
+  padding: 10px 14px; border: 1px solid var(--il-border); border-radius: 12px;
+  background: var(--il-surface-raised); min-width: 0;
+}
+.svc-stat span { display: block; font-size: 12px; font-weight: 600; color: var(--il-text-muted); }
+.svc-stat strong { display: block; margin-top: 3px; font-size: 17px; font-weight: 800; letter-spacing: -.02em; color: var(--il-text-primary); overflow-wrap: anywhere; }
+.svc-stat--in strong  { color: var(--il-green); }
+.svc-stat--out strong { color: var(--il-red); }
+
+/* ── PERIOD SNAPSHOT ── */
+.card--snap {
+  display: flex; flex-direction: column;
+  background: linear-gradient(160deg, var(--il-surface) 0%, var(--il-accent-soft) 160%);
+}
+.card--snap .card-header { margin-bottom: 14px; }
+.snap-net { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.snap-net-label { font-size: 12px; font-weight: 600; color: var(--il-text-muted); }
+.snap-net-value { font-size: 32px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; color: var(--il-text-primary); font-variant-numeric: tabular-nums; }
+.snap-net-value.is-in  { color: var(--il-green); }
+.snap-net-value.is-out { color: var(--il-red); }
+.snap-bar {
+  display: flex; height: 10px; border-radius: 10px; overflow: hidden;
+  background: var(--il-surface-sunken); border: 1px solid var(--il-border);
+}
+.snap-bar-in  { background: var(--il-green); transition: width .5s var(--il-ease); }
+.snap-bar-out { background: var(--il-red);   transition: width .5s var(--il-ease); }
+.snap-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 14px; font-size: 12px; font-weight: 600; color: var(--il-text-muted); }
+.snap-key { display: inline-flex; align-items: center; gap: 6px; }
+.snap-key i { width: 8px; height: 8px; border-radius: 50%; }
+.snap-key--in i  { background: var(--il-green); }
+.snap-key--out i { background: var(--il-red); }
+.snap-key b { color: var(--il-text-primary); font-weight: 800; }
+.snap-list { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.snap-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; border-radius: 10px;
+  background: var(--il-surface-raised); border: 1px solid var(--il-border);
+  font-size: 12.5px; color: var(--il-text-secondary);
+}
+.snap-list strong { font-weight: 800; color: var(--il-text-primary); text-align: right; }
+.snap-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ── MODALS ── */
+.il-modal-backdrop {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(8,10,16,.55);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+.il-modal-backdrop--top { z-index: 1010; } /* breakdown opens above the history modal */
+.il-modal {
+  width: min(640px, 100%);
+  max-height: min(80vh, 640px);
+  display: flex; flex-direction: column; gap: 14px;
+  background: var(--il-surface);
+  border: 1px solid var(--il-border);
+  border-radius: var(--radius);
+  box-shadow: var(--il-shadow-lg);
+  padding: 22px 24px 18px;
+}
+.il-modal--wide { width: min(1040px, 100%); height: min(88vh, 780px); max-height: none; }
+.il-modal-grab { display: none; }
+.il-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.il-modal-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--il-text-primary); letter-spacing: -.01em; }
+.il-modal-sub { margin: 3px 0 0; font-size: 12.5px; font-weight: 600; color: var(--il-text-muted); }
+.il-modal-close {
+  border: 1px solid var(--il-border-strong);
+  background: var(--il-surface-sunken);
+  color: var(--il-text-secondary);
+  width: 32px; height: 32px; border-radius: 9px; cursor: pointer; flex-shrink: 0;
+}
+.il-modal-close:hover { color: var(--il-text-primary); border-color: var(--il-accent-border); }
+.il-modal-body { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.hist-body { flex: 1; padding-right: 2px; }
+
+.il-unit-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.il-unit-chip { font-size: 12.5px; font-weight: 700; border-radius: 20px; padding: 4px 12px; }
+.il-unit-chip--in  { background: var(--il-green-icon); color: var(--il-green); }
+.il-unit-chip--out { background: var(--il-red-icon);   color: var(--il-red); }
+
+.il-break-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.il-break-table th {
+  text-align: left; padding: 8px 12px;
+  font-size: 12px; font-weight: 700; color: var(--il-text-muted);
+  border-bottom: 1px solid var(--il-border);
+  position: sticky; top: 0; background: var(--il-surface);
+}
+.il-break-table td { padding: 10px 12px; border-bottom: 1px solid var(--il-border); }
+.il-break-table tbody tr:last-child td { border-bottom: none; }
+.il-break-table .il-prod-row--has-sizes td { border-bottom: none; padding-bottom: 4px; }
+.il-var-row td { padding: 6px 12px 6px 28px; font-size: 13px; background: var(--il-surface-sunken); border-bottom: 1px solid var(--il-border); }
+.il-var-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; color: var(--il-text-secondary); }
+.il-var-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--il-accent); flex-shrink: 0; }
+.il-var-price { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 20px; background: var(--il-accent-soft); color: var(--il-accent); }
+.il-var-note { margin: 2px 0 0 14px; font-size: 11px; color: var(--il-text-faint); }
+.il-var-note i { font-size: 9.5px; margin-right: 3px; }
+
+.hist-tools { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.hist-search {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; max-width: 360px;
+  height: 36px; padding: 0 11px; margin-left: auto;
+  border: 1.5px solid var(--il-border-strong); border-radius: 10px; background: var(--il-surface);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.hist-search i { font-size: 12px; color: var(--il-text-muted); }
+.hist-clear {
+  width: 24px; height: 24px; flex-shrink: 0; border: none; border-radius: 50%; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--il-surface-sunken); color: var(--il-text-muted);
+}
+.hist-clear:hover { background: var(--il-accent-soft); color: var(--il-accent); }
+.hist-clear i { font-size: 11px; }
+.hist-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--il-text-muted); }
+.hist-sort select {
+  height: 36px; padding: 0 28px 0 10px; border: 1.5px solid var(--il-border-strong); border-radius: 10px;
+  background: var(--il-surface); color: var(--il-text-primary); font: inherit; font-size: 13px; cursor: pointer;
+}
+.hist-sort select:focus-visible { outline: none; border-color: var(--il-accent); box-shadow: 0 0 0 3px var(--il-accent-soft); }
+.seg-btn--zero { opacity: .55; }
+.hist-search input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  font: inherit; font-size: 13px; color: var(--il-text-primary);
+}
+.hist-search:focus-within { border-color: var(--il-accent); box-shadow: 0 0 0 3px var(--il-accent-soft); }
+/* The box already shows the focus ring, so the input itself gets none (it was drawing a second square outline inside). */
+.inv-logs .hist-search input:focus,
+.inv-logs .hist-search input:focus-visible { outline: none; box-shadow: none; }
+.hist-table { width: 100%; table-layout: fixed; }
+.hist-table thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--il-surface-sunken); color: var(--il-text-muted);
+  font-size: 12px; font-weight: 700;
+  text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--il-border);
+}
+.hist-more {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 2px 4px; font-size: 12.5px; color: var(--il-text-muted);
+}
 
 /* ── BACK TO TOP: floating arrow, phones and tablets only ── */
 .back-top { display: none; }
@@ -3078,87 +3314,113 @@ html[data-theme="dark"] .category-pill { background: rgba(99,102,241,0.18); colo
 /* Print-only blocks are hidden on screen */
 .print-only { display: none; }
 
-/* ══════════════════════════════════════════════════════════
-   RESPONSIVE
-   Screen-only breakpoints (kept off the print media so the report
-   never collapses into mobile cards on paper).
-   --bleed-x / --bleed-y reclaim the shell's padding at every size,
-   --il-pad-x is the page's own inner side padding (same values as Reports).
-══════════════════════════════════════════════════════════ */
+/* ══════════════ BENTO GRID ══════════════ */
+.bento {
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--il-gap); align-items: stretch; min-width: 0;
+}
+.bento > .section { grid-column: 1 / -1; min-width: 0; }
+.bento > .section > .card { flex: 1; }
 
-/* ── Large screens: more breathing room ── */
+/* One column on small screens: reading order set with `order` */
+.bento > #sec-top      { order: 1; }
+.bento > #sec-snapshot { order: 2; }
+.bento > #sec-latest   { order: 3; }
+.bento > #sec-services { order: 4; }
+.bento > #sec-logs     { order: 5; }
+
+@media screen and (min-width: 701px) and (max-width: 1359px) {
+  .bento > #sec-snapshot,
+  .bento > #sec-latest { grid-column: span 6; }
+}
+@media screen and (min-width: 1360px) {
+  .bento > #sec-top      { grid-column: 1 / span 8;  grid-row: 1; }
+  .bento > #sec-snapshot { grid-column: 9 / span 4;  grid-row: 1; }
+  .bento > #sec-latest   { grid-column: 1 / span 4;  grid-row: 2; }
+  .bento > #sec-services { grid-column: 5 / span 8;  grid-row: 2; }
+  .bento > #sec-logs     { grid-column: 1 / -1;      grid-row: 3; }
+}
+
+/* ══════════════ RESPONSIVE (screen only, so paper never collapses into cards) ══════════════ */
+
+/* Desktop / tablet: each row is its own soft rounded strip instead of ruled lines */
+@media screen and (min-width: 901px) {
+  .data-table { border-spacing: 0 5px; }
+  .data-table tbody td {
+    background: var(--il-surface-raised);
+    border-bottom: none;
+    padding: 11px 14px;
+    vertical-align: middle;
+  }
+  .data-table tbody td:first-child { border-radius: 14px 0 0 14px; }
+  .data-table tbody td:last-child  { border-radius: 0 14px 14px 0; }
+  .data-table tbody tr:hover td { background: var(--il-accent-soft); }
+
+  .data-table--plain thead th { border-bottom: none; padding: 10px 14px; }
+  .data-table--plain thead th:first-child { border-radius: 10px 0 0 10px; }
+  .data-table--plain thead th:last-child  { border-radius: 0 10px 10px 0; }
+
+  .svc-total td { background: var(--il-accent-soft); border-top: none; padding: 12px 14px; }
+  .svc-total td:first-child { border-radius: 14px 0 0 14px; }
+  .svc-total td:last-child  { border-radius: 0 14px 14px 0; }
+
+  /* Column widths tuned to the bento tiles (override the inline widths) */
+  #topAdjustedTable thead th:nth-child(1) { width: 37% !important; }
+  #topAdjustedTable thead th:nth-child(2) { width: 15% !important; }
+  #topAdjustedTable thead th:nth-child(3),
+  #topAdjustedTable thead th:nth-child(4),
+  #topAdjustedTable thead th:nth-child(5) { width: 16% !important; }
+}
+
+/* Large screens: more breathing room */
 @media screen and (min-width: 1500px) {
   .inv-logs { --il-gap: 20px; --il-pad-x: 32px; padding-bottom: 48px; }
   .card { padding: 24px 28px 22px; }
 }
 
-/* ── Tablet landscape ──
-   The six cards no longer fit evenly, so they scroll sideways in one short row
-   (the pinned area never gets taller). Cards snap into place as you swipe. */
+/* Tablet landscape: the six cards scroll sideways in one short row */
 @media screen and (max-width: 1100px) {
   .inv-logs { --bleed-x: 22px; --bleed-y: 20px; }
   .kpi-strip {
     display: flex; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin;
     scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
   }
-  .kpi-card { flex: 0 0 172px; scroll-snap-align: start; }
+  .kpi-card { flex: 0 0 170px; scroll-snap-align: start; }
 }
 
-/* ── Tablet / phone, and landscape phones ──
-   The sticky stack dissolves (display: contents): only the slim period bar is
-   pinned, and the summary cards scroll away with the page. */
-@media screen and (max-width: 900px), screen and (max-height: 520px) and (orientation: landscape) {
-  .sticky-stack { display: contents; }
-  .period-bar {
-    position: sticky; top: var(--stack-top, 0px); z-index: 30;
-    box-shadow: 0 0 0 6px var(--il-bg), var(--il-shadow);
-  }
-}
-
-/* ── Back-to-top button (tablet portrait and phones) ── */
-@media screen and (max-width: 900px) {
- .back-top {
-  position: fixed; z-index: 45;
-  --back-top-bottom: 104px;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: calc(var(--back-top-bottom) + env(safe-area-inset-bottom, 0px));
-  width: 42px; height: 42px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  /* exactly the login page's back-to-top button */
-  border: 1.5px solid #CBD5E1;
-  background: var(--il-surface);
-  color: #475569;
-  font-size: 13px; cursor: pointer;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
-  opacity: 0; transform: translateY(14px) scale(.9); pointer-events: none; visibility: hidden;
-  transition: opacity .2s ease, transform .22s var(--il-ease), visibility 0s linear .22s;
-}
-html[data-theme="dark"] .back-top { border-color: #334155; color: #CBD5E1; }
-
-/* no orange outline or border on tap/focus */
-.inv-logs .back-top:focus,
-.inv-logs .back-top:focus-visible,
-.inv-logs .back-top:active { outline: none; border-color: #CBD5E1; }
-html[data-theme="dark"] .inv-logs .back-top:focus,
-html[data-theme="dark"] .inv-logs .back-top:focus-visible,
-html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
-  .back-top--on {
-    opacity: 1; transform: none; pointer-events: auto; visibility: visible;
-    transition: opacity .2s ease, transform .22s var(--il-ease), visibility 0s;
-  }
-  .back-top:active { transform: scale(.94); }
-}
-
-/* ── Tablet portrait ── */
+/* Tablet portrait + phones */
 @media screen and (max-width: 900px) {
   .inv-logs { --il-pad-x: 16px; --il-gap: 14px; padding-top: 12px; padding-bottom: 32px; }
   .period-bar { gap: 10px; }
   .period-end { margin-left: 0; width: 100%; justify-content: space-between; }
   .picker-trigger { min-width: 180px; }
 
-  /* ── Each table row becomes a labelled card ──
-     Product (and Quantity / Notes / Service) take the full width; the short
-     fields (Type, Date, Category, Fee…) sit two per line. */
+  .back-top {
+    position: fixed; z-index: 45;
+    --back-top-bottom: 104px;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(var(--back-top-bottom) + env(safe-area-inset-bottom, 0px));
+    width: 42px; height: 42px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1.5px solid #CBD5E1;
+    background: var(--il-surface);
+    color: #475569;
+    font-size: 13px; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+    opacity: 0; transform: translateY(14px) scale(.9); pointer-events: none; visibility: hidden;
+    transition: opacity .2s ease, transform .22s var(--il-ease), visibility 0s linear .22s;
+  }
+  html[data-theme="dark"] .back-top { border-color: #334155; color: #CBD5E1; }
+  .back-top--on {
+    opacity: 1; transform: none; pointer-events: auto; visibility: visible;
+    transition: opacity .2s ease, transform .22s var(--il-ease), visibility 0s;
+  }
+  .back-top:active { transform: scale(.94); }
+
+  .feed { gap: 0; }
+
+  /* Each table row becomes a labelled card. Product / Quantity / Notes / Service
+     take the full width; the short fields sit two per line. */
   .data-table--stack,
   .data-table--stack tbody,
   .data-table--stack tfoot { display: block; width: 100%; }
@@ -3179,34 +3441,37 @@ html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
   .data-table--stack tbody td[data-label]::before {
     content: attr(data-label);
     display: block; margin-bottom: 4px;
-    font-size: 10.5px; font-weight: 700; letter-spacing: .07em;
-    text-transform: uppercase; color: var(--il-text-faint);
+    font-size: 12px; font-weight: 600; color: var(--il-text-faint);
   }
   .data-table--stack tbody td[data-label="Product"],
   .data-table--stack tbody td[data-label="Quantity"],
   .data-table--stack tbody td[data-label="Notes"],
   .data-table--stack tbody td[data-label="Service"],
   .data-table--stack tbody td[colspan] { grid-column: 1 / -1; }
-  /* The product is the card's title: no tiny label, a divider underneath */
+  /* The product is the card's title: no label, a divider underneath */
   .data-table--stack tbody td[data-label="Product"]::before,
   .data-table--stack tbody td[data-label="Service"]::before { display: none; }
   .data-table--stack tbody td[data-label="Product"],
   .data-table--stack tbody td[data-label="Service"] {
     padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--il-border);
   }
-  /* Empty notes would only leave a blank label behind */
   .data-table--stack tbody td.cell-notes:empty { display: none; }
   .data-table--stack tbody tr:hover td { background: transparent; }
 
   .data-table--stack tfoot tr { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 12px; width: 100%; }
   .data-table--stack tfoot td { display: block; width: auto; padding: 0; }
   .data-table--stack tfoot td:empty { display: none; }
+
+  /* The colour bar moves from the first cell to the card's left edge */
+  .data-table--stack tbody tr.row--in td:first-child,
+  .data-table--stack tbody tr.row--out td:first-child,
+  .data-table--stack tbody tr.row--neutral td:first-child { box-shadow: none; }
+  .data-table--stack tbody tr.row--in      { border-left: 4px solid var(--il-green); }
+  .data-table--stack tbody tr.row--out     { border-left: 4px solid var(--il-red); }
+  .data-table--stack tbody tr.row--neutral { border-left: 4px solid #F59E0B; }
 }
 
-/* ── Phone ──
-   Goals: edge-to-edge layout that uses the shell's top and side padding, a slim
-   pinned bar (period only), big touch targets, export actions in the
-   page header, bottom sheets instead of popovers, single-column cards. */
+/* Phone: edge-to-edge, big touch targets, bottom sheets, single-column cards */
 @media screen and (max-width: 700px) {
   .inv-logs {
     --bleed-x: 16px; --bleed-y: 16px; --il-pad-x: 12px; --il-gap: 12px;
@@ -3214,20 +3479,16 @@ html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
     padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Header: title on top, export row full width underneath */
   .page-header { flex-direction: column; align-items: stretch; gap: 12px; }
   .page-title { font-size: 23px; }
   .page-updated { display: block; }
   .report-toolbar--header { display: flex; width: 100%; }
   .report-toolbar--header .rt-btn { flex: 1; height: 44px; padding: 0 8px; }
 
-  /* Pinned bar: group-by + navigation only (≈ 100px tall) */
-  .period-bar {
-    flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 10px;
-    border-radius: 14px;
-  }
+  /* Pinned bar: group-by + navigation only */
+  .period-bar { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 10px; }
   .seg { width: 100%; }
-  .seg-btn { flex: 1; text-align: center; padding: 9px 6px; font-size: 13px; }
+  .seg-btn { flex: 1; padding: 9px 6px; font-size: 13px; }
   .period-nav { width: 100%; gap: 8px; }
   .icon-btn { width: 44px; height: 44px; border-radius: 11px; font-size: 13px; }
   .picker { flex: 1; min-width: 0; }
@@ -3238,11 +3499,8 @@ html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
   }
   .period-end { display: none; }
 
-  /* Calendar picker becomes a compact bottom sheet with a dimmed backdrop */
-  .picker-backdrop {
-    display: block; position: fixed; inset: 0; z-index: 50;
-    background: rgba(8, 10, 16, .5);
-  }
+  /* Calendar picker becomes a bottom sheet with a dimmed backdrop */
+  .picker-backdrop { display: block; position: fixed; inset: 0; z-index: 50; background: rgba(8, 10, 16, .5); }
   .picker-pop {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60;
     width: auto; max-width: none; max-height: 82vh; overflow-y: auto;
@@ -3253,7 +3511,7 @@ html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
   }
   .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(32px); }
   .pk-grab { display: block; width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 4px; background: var(--il-border-strong); }
-  .pk-span.seg--sm .seg-btn { padding: 8px 6px; font-size: 13px; }
+  .pk-span .seg-btn { padding: 8px 6px; font-size: 13px; }
   .pk-nav { width: 34px; height: 34px; font-size: 11.5px; }
   .pk-title { height: 34px; font-size: 14.5px; }
   .pk-days { gap: 3px; }
@@ -3262,26 +3520,26 @@ html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
   .pk-link { padding: 8px 10px; font-size: 13px; }
   .pk-range-box strong { font-size: 13px; }
 
-  /* Summary cards: a 2 × 3 grid (nothing hidden off-screen), icon above the text */
-  .kpi-strip {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
-    overflow: visible; padding-bottom: 0;
-  }
-  .kpi-card { flex: none; padding: 12px 12px 14px; }
-  .kpi-card-inner { flex-direction: column; align-items: flex-start; gap: 8px; }
-  .kpi-icon-wrap { width: 32px; height: 32px; font-size: 13px; }
-  .kpi-body { width: 100%; flex: none; }
-  .kpi-label { font-size: 10px; }
+  /* Summary cards: a 2 × 3 grid (nothing hidden off-screen) */
+  .kpi-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; overflow: visible; padding-bottom: 0; }
+  .kpi-card { flex: none; padding: 8px 10px 10px; }
   .kpi-value { font-size: 18px; }
+
+  /* Jump bar scrolls sideways */
+  .section-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .section-nav::-webkit-scrollbar { display: none; }
+  .nav-chip { flex-shrink: 0; height: 38px; font-size: 13px; }
 
   /* Cards */
   .card { padding: 18px 14px 16px; border-radius: 16px; }
   .card-header { margin-bottom: 14px; }
   .card-sub { font-size: 12px; }
-
-  /* Filter chip row */
-  .filter-bar { margin: 0 0 12px; }
-  .filter-bar .link-btn { padding: 8px 10px; }
+  .card-head-main { flex-basis: 100%; }
+  .card-head-end { width: 100%; justify-content: space-between; align-self: stretch; }
+  .feed-item { padding: 10px 8px 10px 30px; }
+  .svc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .svc-stat:first-child { grid-column: 1 / -1; }
+  .svc-stat strong { font-size: 16px; }
 
   /* Extra Services pager: big, full-width buttons */
   .svc-pager { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -3289,186 +3547,57 @@ html[data-theme="dark"] .inv-logs .back-top:active { border-color: #334155; }
   .svc-pager-btns { justify-content: space-between; }
   .svc-pg-btn { min-height: 40px; padding: 0 16px; font-size: 13px; }
 
-  /* Breakdown modal becomes a bottom sheet */
+  /* Modals become bottom sheets */
   .il-modal-backdrop { align-items: flex-end; padding: 0; }
   .il-modal {
     width: 100%; max-height: 88vh;
     border-radius: 22px 22px 0 0; border-bottom: none;
     padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   }
+  .il-modal--wide { height: 88vh; }
   .il-modal-grab { display: block; width: 38px; height: 4px; margin: 0 auto 2px; border-radius: 4px; background: var(--il-border-strong); }
   .il-modal-close { width: 38px; height: 38px; }
   .il-break-table { font-size: 13px; }
   .il-break-table th, .il-break-table td { padding: 9px 8px; }
   .il-var-row td { padding-left: 16px; }
 
+  .hist-search { max-width: none; margin-left: 0; flex-basis: 100%; height: 42px; }
+  .hist-sort { flex: 1; }
+  .hist-sort select { flex: 1; height: 42px; }
+  .hist-tools .seg { width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .hist-tools .seg-btn { flex: 1 0 auto; padding: 9px 10px; }
+  .hist-more { flex-direction: column; align-items: stretch; text-align: center; }
+  .hist-more .svc-pg-btn { min-height: 40px; }
 }
 
-/* ── Small phone (≤ 480px) ── */
 @media screen and (max-width: 480px) {
   .kpi-value { font-size: 17px; }
-  .qty-details { padding: 6px 8px; }
-  .qty-row { gap: 8px; }
 }
 
-/* ── Very narrow phones (≤ 380px): one field per line inside the row cards ── */
+/* Very narrow phones: one field per line inside the row cards */
 @media screen and (max-width: 380px) {
   .inv-logs { --il-pad-x: 10px; }
   .data-table--stack tbody tr { grid-template-columns: minmax(0, 1fr); }
   .kpi-strip { gap: 8px; }
-  .kpi-card { padding: 10px 10px 12px; }
+  .kpi-card { padding: 8px 9px 10px; }
   .seg-btn { font-size: 12.5px; }
   .picker-trigger { font-size: 13px; }
 }
 
-/* ── Landscape phones: keep the pinned bar short so content still fits ── */
+/* Landscape phones: keep the pinned bar short so content still fits */
 @media screen and (max-height: 520px) and (orientation: landscape) and (max-width: 1000px) {
   .period-bar { padding: 6px 10px; }
   .picker-pop { max-height: 92vh; }
 }
 
-/* ── SECTION JUMP BAR ── */
-.section-nav { display: flex; gap: 8px; flex-wrap: wrap; }
-.nav-chip {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 34px; padding: 0 12px 0 11px;
-  border: 1px solid var(--il-border); border-radius: 20px;
-  background: var(--il-surface); color: var(--il-text-secondary);
-  font-family: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
-  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
-}
-.nav-chip i { font-size: 11px; color: var(--il-accent); }
-.nav-chip:hover { background: var(--il-surface-raised); border-color: var(--il-accent-border); color: var(--il-text-primary); }
-.nav-count {
-  font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px;
-  background: var(--il-surface-sunken); color: var(--il-text-muted); font-variant-numeric: tabular-nums;
-}
-
-/* ── CARD HEADERS: icon tile + title + count badge ── */
-.card-head-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1 1 260px; }
-.card-head-main .card-sub { margin-top: 3px; }
-.card-ico {
-  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 14px;
-}
-.card-ico--orange { background: var(--il-accent-soft); color: var(--il-accent); }
-.card-ico--blue   { background: var(--il-blue-icon);   color: var(--il-blue); }
-.card-ico--green  { background: var(--il-green-icon);  color: var(--il-green); }
-.card-ico--violet { background: var(--il-violet-icon); color: var(--il-violet); }
-.card-count {
-  align-self: center; white-space: nowrap;
-  font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 20px;
-  background: var(--il-surface-sunken); border: 1px solid var(--il-border); color: var(--il-text-secondary);
-}
-
-/* ── LATEST ACTIVITY FEED ── */
-.feed { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.feed-item {
-  display: flex; align-items: center; gap: 12px; min-width: 0;
-  padding: 10px 14px; border: 1px solid var(--il-border); border-radius: 12px;
-  background: var(--il-surface-raised);
-}
-.feed-ico {
-  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
-}
-.feed-ico--in      { background: var(--il-green-icon); color: var(--il-green); }
-.feed-ico--out     { background: var(--il-red-icon);   color: var(--il-red); }
-.feed-ico--neutral { background: #FEF3C7; color: #92400E; }
-html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); color: #FCD34D; }
-.feed-main { flex: 1; min-width: 0; }
-.feed-name { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--il-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed-meta { margin: 2px 0 0; font-size: 11.5px; color: var(--il-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed-type { text-transform: capitalize; font-weight: 600; color: var(--il-text-secondary); }
-.feed-qty { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; text-align: right; }
-.feed-qty .qty-main { font-size: 14px; }
-.feed-cap { font-size: 10.5px; font-weight: 600; color: var(--il-text-faint); }
-
-/* ── EXTRA SERVICES: totals strip ── */
-.svc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
-.svc-stat {
-  padding: 10px 14px; border: 1px solid var(--il-border); border-radius: 12px;
-  background: var(--il-surface-raised); min-width: 0;
-}
-.svc-stat span { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--il-text-muted); }
-.svc-stat strong { display: block; margin-top: 3px; font-size: 17px; font-weight: 800; letter-spacing: -.02em; color: var(--il-text-primary); overflow-wrap: anywhere; }
-.svc-stat--in strong  { color: var(--il-green); }
-.svc-stat--out strong { color: var(--il-red); }
-
-/* ── FULL HISTORY: quick filter chips ── */
-.log-filters { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 14px; }
-.log-filters .seg-btn { display: inline-flex; align-items: center; gap: 7px; }
-.seg--sm .seg-btn { padding: 6px 12px; font-size: 12.5px; }
-.seg-count {
-  font-size: 11px; font-weight: 700; min-width: 20px; padding: 0 6px; text-align: center; border-radius: 10px;
-  background: var(--il-surface-raised); color: var(--il-text-muted); font-variant-numeric: tabular-nums;
-}
-.seg-btn--active .seg-count { background: rgba(255,255,255,.24); color: #fff; }
-
-/* ── CELL CONTENT: tidier product, type and quantity cells ── */
-.cell-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; margin-top: 5px; }
-.cell-meta .cell-sku { margin-top: 0; font-weight: 600; letter-spacing: .02em; }
-.cell-meta .unit-pill { margin-left: 0; }
-.size-pill {
-  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 20px;
-  font-size: 10.5px; font-weight: 700; color: var(--il-text-secondary);
-  background: var(--il-surface-sunken); border: 1px solid var(--il-border);
-}
-.cell-meta .category-pill { font-size: 10.5px; padding: 1px 8px; }
-.cell-strong { font-weight: 800; color: var(--il-text-primary); }
-
-.pill-stack { flex-direction: column; gap: 6px; }
-.pill-sub { display: flex; flex-wrap: wrap; gap: 5px; }
-.pill-sub .status-pill { font-size: 10.5px; padding: 3px 9px; }
-
-.qty-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.qty-chip {
-  display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 9px; border-radius: 20px;
-  font-size: 11px; font-weight: 700; color: var(--il-text-primary); white-space: nowrap;
-  background: var(--il-surface-sunken); border: 1px solid var(--il-border);
-}
-.qty-chip em { font-style: normal; font-weight: 600; color: var(--il-text-muted); }
-
-/* Row colour bar: stock in / out / other at a glance */
-.data-table tbody tr.row--in td:first-child      { box-shadow: inset 3px 0 0 var(--il-green); }
-.data-table tbody tr.row--out td:first-child     { box-shadow: inset 3px 0 0 var(--il-red); }
-.data-table tbody tr.row--neutral td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
-
-@media screen and (max-width: 900px) {
-  .feed { grid-template-columns: minmax(0, 1fr); }
-  /* On cards the bar moves from the first cell to the card's left edge */
-  .data-table--stack tbody tr.row--in td:first-child,
-  .data-table--stack tbody tr.row--out td:first-child,
-  .data-table--stack tbody tr.row--neutral td:first-child { box-shadow: none; }
-  .data-table--stack tbody tr.row--in      { border-left: 4px solid var(--il-green); }
-  .data-table--stack tbody tr.row--out     { border-left: 4px solid var(--il-red); }
-  .data-table--stack tbody tr.row--neutral { border-left: 4px solid #F59E0B; }
-}
-@media screen and (max-width: 700px) {
-  .section-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
-  .section-nav::-webkit-scrollbar { display: none; }
-  .nav-chip { flex-shrink: 0; height: 38px; font-size: 13px; }
-  .card-head-main { flex-basis: 100%; }
-  .card-count { align-self: flex-start; }
-  .svc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .svc-stat:first-child { grid-column: 1 / -1; }
-  .svc-stat strong { font-size: 16px; }
-  .log-filters .seg { width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .log-filters .seg-btn { flex: 1 0 auto; padding: 9px 10px; font-size: 12.5px; justify-content: center; }
-  .log-filters .link-btn { padding: 8px 10px; }
-  .feed-item { padding: 10px 12px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .inv-logs * { transition: none !important; }
-  .kpi-card:hover { transform: none; }
   .card--flash { animation: none; }
 }
 
 /* ════════════════ PRINT MODE (scoped) ════════════════
-   The report is always printed on white, whatever theme the app is in:
-   the colour tokens are reset to light values first, so every component
-   that uses them (text, borders, pills) prints correctly.            */
+   The report always prints on white, whatever theme the app is in:
+   the colour tokens are reset to light values first.            */
 @media print {
 
   .inv-logs,
@@ -3512,25 +3641,27 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
   .page-top,
   .period-bar,
   .notice,
-  .filter-bar,
   .svc-pager,
   .section--screen,
   .card-eyebrow,
   .back-top,
   .section-nav,
-  .log-filters,
   .svc-stats,
   .card-ico,
   .card-count,
+  .card-head-end,
+  .empty-state i,
   .il-modal-backdrop { display: none !important; }
 
-  /* The sticky stack is just a plain block on paper (only the summary tiles remain) */
-  .sticky-stack {
-    position: static !important;
-    display: block !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
+  .print-logs { display: flex !important; }
+
+  /* The bento grid is just a plain column on paper */
+  .bento { display: flex !important; flex-direction: column; gap: 16px; opacity: 1 !important; }
+  .bento > .section { order: 0 !important; }
+  .avatar { display: none !important; }
+
+  /* The top block holds only the summary tiles on paper */
+  .top-block { display: block !important; }
 
   /* ── Letterhead ── */
   .print-header { display: block !important; margin-bottom: 4px; }
@@ -3572,7 +3703,7 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
     font-size: 10.5px; line-height: 1.6; color: #334155;
   }
 
-  /* ── Numbered section headings (01, 02, …) ── */
+  /* ── Numbered section headings (01, 02, …): the report really is a sequence ── */
   .section { gap: 10px !important; margin-bottom: 2px !important; }
   .section-title,
   .card-title {
@@ -3592,30 +3723,29 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
   }
   .card-sub { margin: -4px 0 10px !important; max-width: none !important; color: #64748b !important; font-size: 9.5px !important; }
 
-  /* ── KPI tiles: all six on one row, compact so peso amounts fit ── */
-  .kpi-strip { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 6px !important; overflow: visible !important; }
+  /* ── Summary tiles: all six on one row ── */
+  .kpi-strip { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 6px !important; overflow: visible !important; opacity: 1 !important; }
   .kpi-card {
-    flex: none !important;
+    flex: none !important; gap: 4px !important;
     background: #ffffff !important; border: 1px solid #e2e8f0 !important; border-left: 3px solid #EA580C !important;
-    box-shadow: none !important; border-radius: 6px !important; transform: none !important;
+    box-shadow: none !important; border-radius: 6px !important;
     padding: 8px 8px 7px !important; break-inside: avoid; page-break-inside: avoid;
   }
   .kpi-card--featured { background: #FFF1E8 !important; border-color: #FED7AA !important; border-left-color: #EA580C !important; }
   .kpi-card--alert { background: #FFF1F2 !important; border-color: #FECDD3 !important; border-left-color: #e11d48 !important; }
-  .kpi-card-inner { flex-direction: column !important; align-items: flex-start !important; gap: 5px !important; }
-  .kpi-icon-wrap { width: 22px !important; height: 22px !important; border-radius: 6px !important; font-size: 9px !important; }
+  .kpi-head { gap: 5px !important; }
+  .kpi-icon-wrap { width: 18px !important; height: 18px !important; border-radius: 5px !important; font-size: 8px !important; }
   .kpi-icon-wrap--orange { background: #FFEDD5 !important; color: #EA580C !important; }
   .kpi-icon-wrap--green  { background: #D1FAE5 !important; color: #059669 !important; }
   .kpi-icon-wrap--blue   { background: #DBEAFE !important; color: #2563EB !important; }
   .kpi-icon-wrap--violet { background: #E0E7FF !important; color: #6366F1 !important; }
   .kpi-icon-wrap--red    { background: #FFE4E6 !important; color: #e11d48 !important; }
-  .kpi-label { color: #64748b !important; font-size: 7px !important; font-weight: 800 !important; letter-spacing: .05em !important; }
+  .kpi-label { color: #64748b !important; font-size: 7px !important; font-weight: 800 !important; }
   .kpi-value { color: #0f172a !important; font-size: 12.5px !important; }
   .kpi-value--green  { color: #047857 !important; }
-  .kpi-value--blue   { color: #2563EB !important; }
   .kpi-value--violet { color: #6366F1 !important; }
   .kpi-value--red    { color: #be123c !important; }
-  .kpi-accent-bar { display: none !important; }
+  .kpi-accent-bar, .kpi-hint { display: none !important; }
 
   /* ── Cards become flat sections ── */
   .card {
@@ -3624,6 +3754,7 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
     padding: 0 !important; animation: none !important;
   }
   .card-header { display: block !important; margin-bottom: 0 !important; }
+  .card-head-main { display: block !important; }
   .table-wrap { overflow: visible !important; }
 
   /* ── Table cell content ── */
@@ -3634,22 +3765,19 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
   .cell-date-day  { color: #334155 !important; font-size: 9.5px !important; }
   .cell-date-time { color: #94a3b8 !important; font-size: 8.5px !important; }
   .cell-notes { font-size: 9.5px !important; }
-  .il-empty { color: #94a3b8 !important; padding: 10px 0; }
+  .cell-strong { color: #0f172a !important; }
+  .cell-meta { gap: 4px !important; margin-top: 3px !important; }
 
   .qty-main { font-size: 11.5px !important; }
   .qty-main--in      { color: #047857 !important; }
   .qty-main--out     { color: #be123c !important; }
   .qty-main--neutral { color: #B45309 !important; }
   .qty-caption { color: #94a3b8 !important; font-size: 8.5px !important; }
-  .qty-details {
-    background: #f8fafc !important; border-left: 2px solid #FED7AA !important;
-    padding: 3px 7px !important; margin-top: 4px !important;
-  }
-  .qty-row { font-size: 9px !important; }
-  .qty-row dt { color: #64748b !important; }
-  .qty-row dd { color: #0f172a !important; }
+  .qty-chip { font-size: 8.5px !important; padding: 1px 6px !important; background: #f8fafc !important; border-color: #e2e8f0 !important; color: #0f172a !important; }
+  .qty-chip em { color: #64748b !important; }
 
   .status-pill { font-size: 8.5px !important; padding: 2px 8px !important; }
+  .pill-sub .status-pill { font-size: 8px !important; }
   .status-pill--in      { background: #D1FAE5 !important; color: #047857 !important; }
   .status-pill--out     { background: #FFE4E6 !important; color: #BE123C !important; }
   .status-pill--neutral { background: #FEF3C7 !important; color: #92400E !important; }
@@ -3658,15 +3786,8 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
   .status-pill--rem { background: #DBEAFE !important; color: #1D4ED8 !important; }
 
   .unit-pill { font-size: 8px !important; padding: 1px 6px !important; background: #F1F5F9 !important; color: #475569 !important; }
-  .category-pill { font-size: 8.5px !important; padding: 2px 8px !important; background: #E0E7FF !important; color: #4F46E5 !important; }
-
-  .card-head-main { display: block !important; }
-  .cell-meta { gap: 4px !important; margin-top: 3px !important; }
   .size-pill { font-size: 8px !important; padding: 1px 6px !important; background: #F1F5F9 !important; border-color: #e2e8f0 !important; color: #475569 !important; }
-  .qty-chip { font-size: 8.5px !important; padding: 1px 6px !important; background: #f8fafc !important; border-color: #e2e8f0 !important; color: #0f172a !important; }
-  .qty-chip em { color: #64748b !important; }
-  .pill-sub .status-pill { font-size: 8px !important; }
-  .cell-strong { color: #0f172a !important; }
+  .category-pill { font-size: 8.5px !important; padding: 2px 8px !important; background: #E0E7FF !important; color: #4F46E5 !important; }
 
   /* ── Notes, sign-off, end of report ── */
   .print-notes { display: block !important; margin-top: 8px; break-inside: avoid; page-break-inside: avoid; }
@@ -3698,8 +3819,6 @@ html[data-theme="dark"] .feed-ico--neutral { background: rgba(245,158,11,0.16); 
 .inv-logs table.dataTable thead th.sorting_asc_disabled,
 .inv-logs table.dataTable thead th.sorting_desc_disabled {
   background-image: none !important;
-  background-repeat: no-repeat !important;
-  background-position: right center !important;
   background-size: 0 !important;
   cursor: pointer;
   position: relative;
@@ -3724,21 +3843,20 @@ html[data-theme="dark"] .inv-logs table.dataTable thead th.sorting_desc::after  
 
 .inv-logs table.dataTable thead th {
   background: #FAFAF9 !important; color: #78716C !important;
-  font-size: 11px !important; font-weight: 700 !important;
-  text-transform: uppercase !important; letter-spacing: .07em !important;
-  text-align: left !important; padding: 12px 14px !important;
+  font-size: 12px !important; font-weight: 700 !important;
+  text-align: left !important; padding: 10px 14px !important;
   border-bottom: 1px solid #F5F0EB !important;
-  white-space: nowrap; border-top: none !important;
+  white-space: normal; border-top: none !important;
 }
-.inv-logs table.dataTable thead th:first-child { border-radius: 10px 0 0 0; }
-.inv-logs table.dataTable thead th:last-child  { border-radius: 0 10px 0 0; }
+.inv-logs table.dataTable thead th:first-child { border-radius: 10px 0 0 10px; }
+.inv-logs table.dataTable thead th:last-child  { border-radius: 0 10px 10px 0; }
 
 html[data-theme="dark"] .inv-logs table.dataTable thead th {
   background: #222535 !important; color: #8B90A8 !important;
   border-bottom: 1px solid #2A2D3E !important;
 }
 
-.inv-logs table.dataTable tbody tr { background: transparent !important; }
+.inv-logs table.dataTable tbody tr,
 .inv-logs table.dataTable tbody tr:hover { background: transparent !important; }
 
 html[data-theme="dark"] .inv-logs table.dataTable tbody td {
@@ -3750,11 +3868,9 @@ html[data-theme="dark"] .inv-logs table.dataTable tbody tr:hover td { background
 
 .inv-logs .inv-dt-toolbar {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+  gap: 12px; margin-bottom: 10px; flex-wrap: wrap;
 }
 .inv-logs .inv-dt-toolbar--right { justify-content: flex-end; }
-.inv-logs .inv-dt-toolbar-left  { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.inv-logs .inv-dt-toolbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
 .inv-logs .dataTables_filter,
 .inv-logs .dataTables_length { display: flex; align-items: center; }
@@ -3771,11 +3887,11 @@ html[data-theme="dark"] .inv-logs .dataTables_length label { color: #8B90A8 !imp
 .inv-logs .dataTables_filter input,
 .inv-logs .dataTables_length select {
   border: 1.5px solid #E7E0D8 !important; border-radius: 10px !important;
-  padding: 6px 10px !important; font-size: 12.5px !important;
+  padding: 5px 9px !important; font-size: 12px !important;
   font-family: 'Inter', system-ui, sans-serif !important;
   color: #44403C !important; background: #fff !important;
   margin: 0 !important; outline: none;
-  transition: border-color .18s, box-shadow .18s, background-color 0.22s, color 0.22s;
+  transition: border-color .18s, box-shadow .18s, background-color .22s, color .22s;
 }
 .inv-logs .dataTables_filter input:focus,
 .inv-logs .dataTables_length select:focus {
@@ -3792,14 +3908,14 @@ html[data-theme="dark"] .inv-logs .dataTables_length select:focus {
   border-color: #FB923C !important; box-shadow: 0 0 0 3px rgba(251,146,60,.12) !important;
 }
 
-.inv-logs .dataTables_info { color: #78716C !important; font-size: 12.5px !important; padding-top: 12px !important; }
+.inv-logs .dataTables_info { color: #78716C !important; font-size: 12px !important; padding-top: 8px !important; }
 html[data-theme="dark"] .inv-logs .dataTables_info { color: #8B90A8 !important; }
 
-.inv-logs .dataTables_paginate { padding-top: 12px !important; display: flex; gap: 4px; flex-wrap: wrap; }
+.inv-logs .dataTables_paginate { padding-top: 8px !important; display: flex; gap: 4px; flex-wrap: wrap; }
 .inv-logs .dataTables_paginate .paginate_button {
   border: 1.5px solid #E7E0D8 !important; border-radius: 8px !important;
-  padding: 5px 11px !important; margin: 0 !important;
-  font-size: 12.5px !important; color: #44403C !important;
+  padding: 4px 10px !important; margin: 0 !important;
+  font-size: 12px !important; color: #44403C !important;
   cursor: pointer; background: #fff !important; line-height: 1.4 !important;
   transition: background .15s, border-color .15s, color .15s;
 }
@@ -3821,7 +3937,7 @@ html[data-theme="dark"] .inv-logs .dataTables_paginate .paginate_button.current 
   background: #FB923C !important; border-color: #FB923C !important; color: #0F1117 !important;
 }
 
-/* Narrow screens: DataTables controls stack and the sort header row is hidden */
+/* Narrow screens: DataTables controls stack */
 @media screen and (max-width: 900px) {
   .inv-logs .inv-dt-toolbar--right { justify-content: space-between; }
   .inv-logs .dataTables_info { float: none !important; text-align: center; }
@@ -3830,16 +3946,14 @@ html[data-theme="dark"] .inv-logs .dataTables_paginate .paginate_button.current 
 
 /* Phones: one compact toolbar row (small "show" box + wide search box),
    a centred "Showing …" line, and a short pager with big Previous / Next
-   buttons (the numbered buttons are hidden, only the current page stays). */
+   buttons (numbered buttons are hidden, only the current page stays). */
 @media screen and (max-width: 700px) {
   .inv-logs .inv-dt-toolbar { flex-wrap: nowrap; gap: 8px; margin-bottom: 12px; }
 
-  /* "Show [10] entries" → just the box */
   .inv-logs .dataTables_length { flex: 0 0 auto; }
   .inv-logs .dataTables_length label { font-size: 0; gap: 0; }
   .inv-logs .dataTables_length select { font-size: 13px !important; height: 40px; padding: 0 10px !important; }
 
-  /* "Search:" → full-width box with a placeholder */
   .inv-logs .dataTables_filter { flex: 1; min-width: 0; }
   .inv-logs .dataTables_filter label { width: 100%; font-size: 0; gap: 0; }
   .inv-logs .dataTables_filter input {
@@ -3861,7 +3975,7 @@ html[data-theme="dark"] .inv-logs .dataTables_paginate .paginate_button.current 
 }
 
 /* ══════════════════════════════════════════════════════
-   GLOBAL PRINT — page setup + table styling.
+   GLOBAL PRINT: page setup + table styling.
    Selectors start with `html #inventory-print-area` so they always
    beat the DataTables / dark-theme rules above (id specificity).
 ══════════════════════════════════════════════════════ */
@@ -3922,7 +4036,7 @@ html[data-theme="dark"] .inv-logs .dataTables_paginate .paginate_button.current 
   html #inventory-print-area .data-table tbody td {
     padding: 6px 8px !important; border-bottom: 1px solid #e2e8f0 !important;
     background: transparent !important; color: #334155 !important;
-    vertical-align: top !important;
+    vertical-align: top !important; border-radius: 0 !important;
   }
   html #inventory-print-area .data-table tbody tr:nth-child(even) td { background: #f8fafc !important; }
   html #inventory-print-area .data-table tbody td.cell-muted    { color: #475569 !important; }
@@ -3934,7 +4048,7 @@ html[data-theme="dark"] .inv-logs .dataTables_paginate .paginate_button.current 
   html #inventory-print-area .data-table .svc-total td {
     background: #f1f5f9 !important; color: #0f172a !important;
     font-weight: 800 !important; padding: 8px 8px !important;
-    border-top: 2px solid #0f172a !important; border-bottom: none !important;
+    border-top: 2px solid #0f172a !important; border-bottom: none !important; border-radius: 0 !important;
   }
 }
 </style>

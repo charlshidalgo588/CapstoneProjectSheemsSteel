@@ -11,14 +11,6 @@
             <h1 class="page-title">Add Category</h1>
           </div>
         </div>
-        <div class="header-actions">
-          <RouterLink to="/categories" class="btn btn--ghost btn--sm">Cancel</RouterLink>
-          <button type="submit" form="category-form" class="btn btn--primary btn--sm" :disabled="saving || !categoryName.trim()">
-            <i v-if="saving" class="fa-solid fa-spinner fa-spin"></i>
-            <i v-else class="fa-solid fa-floppy-disk"></i>
-            {{ saving ? 'Saving…' : 'Save Category' }}
-          </button>
-        </div>
       </header>
 
       <!-- ALERTS -->
@@ -39,7 +31,7 @@
 
       <div class="form-layout">
         <!-- FORM -->
-        <form id="category-form" @submit.prevent="saveCategory" class="form-card">
+        <form ref="formEl" id="category-form" @submit.prevent="saveCategory" class="form-card">
           <div class="form-card-header">
             <div class="form-card-icon"><i class="fa-solid fa-layer-group"></i></div>
             <div class="form-card-text">
@@ -82,22 +74,68 @@
         </aside>
       </div>
 
+      <!-- ══ FLOATING SAVE BAR (sticks to the bottom of the screen) ══ -->
+      <div class="save-bar" :class="{ 'save-bar--dirty': dirty }">
+        <div class="save-bar-status">
+          <span class="save-dot" :class="{ 'save-dot--dirty': dirty }"></span>
+          <div class="save-bar-text">
+            <strong>{{ dirty ? 'Unsaved changes' : 'New category' }}</strong>
+            <span class="save-bar-meta">{{ barMeta }}</span>
+          </div>
+        </div>
+        <div class="save-bar-actions">
+          <RouterLink to="/categories" class="btn btn--ghost">
+            <i class="fa-solid fa-xmark"></i> <span class="btn-text">Cancel</span>
+          </RouterLink>
+          <button
+            type="submit"
+            form="category-form"
+            class="btn btn--primary"
+            :disabled="saving || !dirty"
+            title="Save (Ctrl+S)"
+          >
+            <i v-if="saving" class="fa-solid fa-spinner fa-spin"></i>
+            <i v-else class="fa-solid fa-floppy-disk"></i>
+            {{ saving ? 'Saving…' : 'Save Category' }}
+            <kbd class="kbd">Ctrl S</kbd>
+          </button>
+        </div>
+      </div>
+
     </div>
   </Layout>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Layout from '@/components/Layout.vue'
 import api from '@/api/axios'
 
 const router = useRouter()
 
+const formEl         = ref(null)
 const categoryName   = ref('')
 const successMessage = ref('')
 const errorMessage   = ref('')
 const saving         = ref(false)
+
+// Anything typed counts as unsaved; Save stays off until there is a name.
+const dirty = computed(() => categoryName.value.trim() !== '')
+const barMeta = computed(() =>
+  dirty.value ? `“${categoryName.value.trim()}” · 0 products` : 'Enter a category name to save'
+)
+
+/* Ctrl+S / Cmd+S saves (runs the browser's required-field check first) */
+function onSaveShortcut(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (saving.value || !dirty.value) return
+    formEl.value?.requestSubmit()
+  }
+}
+onMounted(() => window.addEventListener('keydown', onSaveShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', onSaveShortcut))
 
 async function saveCategory() {
   successMessage.value = ''
@@ -152,19 +190,29 @@ async function saveCategory() {
      the same at the bottom. --pad-x is this page's own inner side padding.
      Each breakpoint at the bottom of this file sets its own values.
      Raise a bleed value to push content closer to the edge; lower it (or set
-     0px) if content ever touches the sidebar, top bar or screen edge. */
+     0px) if content ever touches the sidebar, top bar or screen edge.
+
+     TOP SPACING: --bleed-y was 26px, which pulled the title up under the top
+     bar. It is now 14px (10px on tablets, 8px on phones) so the title shows
+     just below the bar. LOWER --bleed-y to move the title down, RAISE it to
+     move it up. */
   --bleed-x: 30px;
-  --bleed-y: 26px;
+  --bleed-y: 14px;
   --bleed-b: 26px;
   --pad-x: 24px;
   --f-gap: 16px;
 
   box-sizing: border-box;
+  /* Fills the screen so the floating save bar can rest at the bottom even on
+     this short page. The extra height equals the negative margins below, so it
+     never creates a scrollbar by itself. If the shell gives no fixed height,
+     this is simply ignored and the bar sits under the cards. */
+  min-height: calc(100% + var(--bleed-y) + var(--bleed-b));
   background: var(--f-bg);
   padding:
     16px
     max(var(--pad-x), env(safe-area-inset-right))
-    24px
+    calc(var(--bleed-b) + 16px)
     max(var(--pad-x), env(safe-area-inset-left));
   margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) calc(-1 * var(--bleed-b));
   font-family: 'Inter', system-ui, sans-serif;
@@ -178,14 +226,13 @@ async function saveCategory() {
 .cat-form-page a:focus-visible,
 .cat-form-page input:focus-visible { outline: 2px solid var(--f-accent); outline-offset: 2px; }
 
-/* ── PAGE HEADER (matches Product List: INVENTORY / Add Category, actions on the right) ── */
+/* ── PAGE HEADER (matches Product List: INVENTORY / Add Category) ── */
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .page-heading { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .page-title-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .page-eyebrow { font-size: 16px; font-weight: 700; letter-spacing: .12em; color: var(--f-accent); text-transform: uppercase; line-height: 1.2; margin: 0; }
 .page-crumb-sep { font-size: 16px; font-weight: 300; color: var(--f-text-faint); line-height: 1.2; }
 .page-title { font-size: 16px; font-weight: 800; color: var(--f-text-primary); letter-spacing: -.02em; line-height: 1.2; margin: 0; transition: color .22s; }
-.header-actions { display: flex; align-items: center; gap: 10px; }
 
 /* ── ALERTS ── */
 .alert {
@@ -288,13 +335,35 @@ html[data-theme="dark"] .alert--error   { background: rgba(244,63,94,.14);  colo
   transition: background-color .18s, border-color .18s, color .18s, box-shadow .18s, transform .15s, filter .18s;
 }
 .btn:active { transform: scale(.98); }
-.btn--sm { padding: 7px 14px; font-size: 12.5px; }
 .btn--ghost { background: var(--f-surface-sunken); border-color: var(--f-border-strong); color: var(--f-text-secondary); }
 .btn--primary {
   background: linear-gradient(135deg, var(--f-accent) 0%, var(--c-accent-deep) 100%);
   color: #fff; box-shadow: var(--c-shadow-accent);
 }
 .btn--primary:disabled { opacity: .55; cursor: not-allowed; filter: none; transform: none; box-shadow: none; }
+.kbd {
+  font-family: inherit; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 5px;
+  background: rgba(255,255,255,.22); color: #fff; margin-left: 2px;
+}
+
+/* ── FLOATING SAVE BAR — rests at the bottom of the screen, like Add New Item ── */
+.save-bar {
+  position: sticky; bottom: 16px; z-index: 30; margin-top: auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 14px 12px 18px; border-radius: 16px;
+  background: var(--f-surface); border: 1px solid var(--f-border-strong);
+  box-shadow: 0 12px 34px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08);
+  transition: border-color .2s, box-shadow .2s, background-color .22s;
+}
+.save-bar--dirty { border-color: var(--f-accent); box-shadow: 0 12px 34px rgba(0,0,0,.20), 0 0 0 3px var(--f-ring); }
+.save-bar-status { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.save-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--f-border-strong); }
+.save-dot--dirty { background: #f59e0b; box-shadow: 0 0 0 4px rgba(245,158,11,.22); animation: dot-pulse 1.6s ease-in-out infinite; }
+@keyframes dot-pulse { 0%,100% { box-shadow: 0 0 0 3px rgba(245,158,11,.22); } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,.10); } }
+.save-bar-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.save-bar-text strong { font-size: 13.5px; font-weight: 700; color: var(--f-text-primary); }
+.save-bar-meta { font-size: 12px; color: var(--f-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-bar-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
 /* Hover effects: only on devices that really hover (no sticky hover on touch) */
 @media (hover: hover) and (pointer: fine) {
@@ -314,7 +383,7 @@ html[data-theme="dark"] .alert--error   { background: rgba(244,63,94,.14);  colo
 
 /* Tablets and below */
 @media (max-width: 1000px) {
-  .cat-form-page { --bleed-x: 22px; --bleed-y: 20px; --bleed-b: 20px; }
+  .cat-form-page { --bleed-x: 22px; --bleed-y: 10px; --bleed-b: 20px; }
 }
 
 /* Tablets (portrait) and phones: preview drops under the form */
@@ -326,19 +395,23 @@ html[data-theme="dark"] .alert--error   { background: rgba(244,63,94,.14);  colo
 /* Phones */
 @media (max-width: 700px) {
   .page-eyebrow, .page-title { font-size: 14px; }
-  .page-header { flex-direction: column; align-items: stretch; gap: 12px; }
-  /* Cancel and Save sit side by side, Save gets the wider button */
-  .header-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 10px; }
-  .header-actions .btn { height: 44px; font-size: 13px; }
   .form-card-header { padding: 16px 18px; }
   .form-body { padding: 18px; }
   .form-input { height: 46px; font-size: 16px; } /* 16px stops iOS zooming into the field */
   .preview-card { padding: 16px 16px; }
+
+  /* Save bar: just the two buttons, full width */
+  .save-bar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 10px; border-radius: 14px; }
+  .save-bar-status { display: none; }
+  .save-bar-actions { width: 100%; }
+  .save-bar-actions .btn { flex: 1; height: 44px; }
+  .save-bar-actions .btn--ghost { flex: 0 0 auto; }
+  .kbd { display: none; }
 }
 
 /* Phones: spacing tokens */
 @media (max-width: 600px) {
-  .cat-form-page { --bleed-x: 16px; --bleed-y: 16px; --bleed-b: 16px; --pad-x: 12px; --f-gap: 12px; }
+  .cat-form-page { --bleed-x: 16px; --bleed-y: 8px; --bleed-b: 16px; --pad-x: 12px; --f-gap: 12px; }
   .form-card, .preview-card { border-radius: 14px; }
   .alert { padding: 11px 12px; font-size: 13px; }
 }
@@ -353,5 +426,6 @@ html[data-theme="dark"] .alert--error   { background: rgba(244,63,94,.14);  colo
 
 @media (prefers-reduced-motion: reduce) {
   .cat-form-page * { transition: none !important; }
+  .save-dot--dirty { animation: none; }
 }
 </style>

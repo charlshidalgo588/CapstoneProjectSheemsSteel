@@ -462,27 +462,33 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
   --pv-amber:          #f59e0b;
   --radius: 16px;
 
-  /* ── SPACE TUNING (same values as the Add / Edit / List pages) ──
-     --bleed-*: reclaims part of the app shell's padding on desktop.
-     Lower a value (or set it to 0px) if content ever touches the sidebar or top bar. */
+  /* ── SPACE TUNING (identical on the Product List-style pages: Add, Edit, Details) ──
+     The app shell (Layout.vue) pads the scrolling area. --bleed-x / --bleed-y
+     reclaim part of that padding on the left, right and top, and --pad-x is this
+     page's own inner side padding. Each breakpoint at the bottom of this file
+     sets its own values.
+     Top spacing = page padding-top (16px) minus --bleed-y (22px) = the page is
+     pulled up only ~6px, so the "INVENTORY / …" title is fully visible.
+     Raise --bleed-y to move the page up, lower it to move the page down. */
   --bleed-x: 30px;
-  --bleed-y: 30px;
+  --bleed-y: 22px;
+  --pad-x: 24px;
   --pv-gap: 14px;
 
   min-height: 100%;
   overflow-x: clip;             /* the page never scrolls sideways (clip, so sticky keeps working) */
   background: var(--pv-bg);
-  padding: 8px 24px 16px;
+  padding:
+    16px
+    max(var(--pad-x), env(safe-area-inset-right))
+    16px
+    max(var(--pad-x), env(safe-area-inset-left));
+  margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0;
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--pv-gap);
   transition: background-color .22s ease;
 }
 .prod-view-page > * { min-width: 0; }
-
-/* Desktop only: pull the page outward into the shell's padding (top, left AND right). */
-@media (min-width: 1001px) {
-  .prod-view-page { margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0; }
-}
 
 /* ── PAGE HEADER ── */
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -810,16 +816,31 @@ html[data-theme="dark"] .stock-chip--oos { background: rgba(244,63,94,.16);  col
 .no-suppliers i { font-size: 26px; }
 .no-suppliers p { font-size: 13.5px; color: var(--pv-text-muted); margin: 0; }
 
-/* ── RESPONSIVE ── */
+/* ══════════════════════════════════════════════════════
+   RESPONSIVE (same breakpoints and values on Add, Edit and Details)
+══════════════════════════════════════════════════════ */
+
+/* Large screens: more breathing room */
+@media (min-width: 1500px) {
+  .prod-view-page { --pad-x: 32px; }
+}
+
+/* Tablets and below */
+@media (max-width: 1000px) {
+  .prod-view-page { --bleed-x: 22px; --bleed-y: 16px; }
+}
+
 @media (max-width: 1099px) and (min-width: 801px) {
   .supplier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
   .attr-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
 @media (max-width: 900px) {
-  .prod-view-page { --pv-gap: 12px; }
+  .prod-view-page { --pad-x: 16px; --pv-gap: 12px; }
 }
+
+/* Phones */
 @media (max-width: 800px) {
-  .prod-view-page { padding: 8px 16px 16px; }
   .page-eyebrow, .page-title, .page-crumb-sep { font-size: 14px; }
   .detail-card-header { flex-wrap: wrap; padding: 14px 16px 12px; }
   .detail-card-body { padding: 16px; }
@@ -829,6 +850,12 @@ html[data-theme="dark"] .stock-chip--oos { background: rgba(244,63,94,.16);  col
   .action-bar-actions { width: 100%; }
   .action-bar-actions .btn { flex: 1; justify-content: center; }
 }
+
+/* Phones: spacing tokens */
+@media (max-width: 600px) {
+  .prod-view-page { --bleed-x: 16px; --bleed-y: 12px; --pad-x: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton-block, .skeleton-line { animation: none; }
 }

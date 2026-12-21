@@ -402,31 +402,31 @@ onBeforeUnmount(() => {
   --s-amber:          #f59e0b;
   --radius: 16px;
 
-  /* ── SPACE TUNING (same values as Settings, Suppliers and Edit Supplier) ──
-     --bleed-*  : how much of the app shell's own padding this page reclaims
-                  on desktop (top / sides / bottom). Lower a value if content
-                  ever touches the sidebar or top bar.
-     --bleed-*m : the same for tablet and phone (below 1001px). Lower them
-                  (or use 0px) if content gets cut off at the screen edge.
+  /* ── SPACE TUNING (same values as Suppliers and Edit Supplier) ──
+     The app shell (Layout.vue) pads the scrolling area by 4px at the top,
+     28px at the sides and 40px at the bottom.
+     --bleed-*  : how much of that padding this page reclaims on desktop.
+                  Keep the TOP bleed at 0px: any positive value pulls the
+                  page title up underneath the top bar.
+     --bleed-*m : the same for tablet and phone (below 1001px).
      --fit-offset : total height of everything ABOVE and BELOW the page
-                  (top bar + shell padding − the bleeds). The page is exactly
-                  100vh minus this, so the form fits the screen with no page
+                  (top bar 64 + shell padding 4 + 40, minus the 30px bottom
+                  bleed, rounded up a little). The page is exactly 100dvh
+                  minus this, so the form fits the screen with no page
                   scrollbar. If a scrollbar appears, raise it by a few px;
-                  if there's a gap at the bottom, lower it.
-                  (Was 84px with the old 26px bleeds; the bigger 30px bleeds
-                  give back 8px, so it is now 76px.) */
-  --bleed-x: 32px;
-  --bleed-y: 30px;
+                  if there's a gap at the bottom, lower it. */
+  --bleed-x: 28px;
+  --bleed-y: 0px;
   --bleed-b: 30px;
   --bleed-xm: 12px;
-  --bleed-ym: 12px;
+  --bleed-ym: 0px;
   --bleed-bm: 12px;
-  --fit-offset: 76px;
+  --fit-offset: 80px;
   --s-gap: 12px;
 
   box-sizing: border-box;
   background: var(--s-bg);
-  padding: 10px 16px 14px;
+  padding: 6px 16px 14px;
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--s-gap);
   transition: background-color .22s;
@@ -662,7 +662,8 @@ kbd {
 .empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 
 /* ── RESPONSIVE ──
-   Desktop only: pull the page outward into the shell's padding. */
+   Desktop only: pull the page outward into the shell's padding
+   (sides and bottom; the top bleed is 0px so the title is never hidden). */
 @media (min-width: 1001px) {
   .sup-form-page { margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) calc(-1 * var(--bleed-b)); }
 }
@@ -687,10 +688,10 @@ kbd {
   .side-card--grow { overflow: visible; }
 }
 @media (max-width: 900px) {
-  .sup-form-page { padding: 10px 12px 20px; --s-gap: 12px; }
+  .sup-form-page { padding: 6px 12px 20px; --s-gap: 12px; }
 }
 @media (max-width: 700px) {
-  .sup-form-page { padding: 8px 10px 20px; --s-gap: 10px; }
+  .sup-form-page { padding: 6px 10px 20px; --s-gap: 10px; }
   .page-title { font-size: 20px; }
   .page-sub { font-size: 12.5px; }
   .form-grid { grid-template-columns: 1fr; }

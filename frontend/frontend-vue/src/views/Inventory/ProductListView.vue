@@ -124,7 +124,7 @@
             </button>
           </section>
 
-          <!-- Toolbar: search + category + size toggle on one row -->
+          <!-- Toolbar: search + category + scan + size toggle on one row -->
           <section class="toolbar" aria-label="Search and filters">
             <div class="toolbar-row">
               <div class="search-wrap">
@@ -155,6 +155,19 @@
                 </div>
               </div>
 
+              <!-- Barcode scanner: find a product or restock it by scanning -->
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm tool-btn scan-btn"
+                :class="{ 'scan-btn--active': scannerActive }"
+                :aria-pressed="scannerActive"
+                title="Barcode scanner"
+                @click="toggleScanner"
+              >
+                <i class="fa-solid fa-barcode"></i>
+                <span>{{ scannerActive ? 'Stop scan' : 'Scan' }}</span>
+              </button>
+
               <div class="toolbar-end">
                 <button v-if="expandableCount > 0" type="button" class="btn btn--ghost btn--sm tool-btn" @click="toggleAllSizes">
                   <i class="fa-solid" :class="allSizesOpen ? 'fa-compress' : 'fa-expand'"></i>
@@ -170,6 +183,124 @@
               </div>
             </div>
           </section>
+
+          <!-- Scanner banner (same scanner as the POS: USB scanner or camera).
+               Scan = "Find" jumps to the product row, "Restock" opens the restock window for it. -->
+          <transition name="scanner-slide" @after-enter="onScannerBannerEnter">
+            <div v-if="scannerActive" class="scanner-banner">
+              <div class="scanner-banner-inner">
+                <div class="scanner-anim" aria-hidden="true">
+                  <div class="scanner-frame">
+                    <span class="scanner-corner scanner-corner--tl"></span>
+                    <span class="scanner-corner scanner-corner--tr"></span>
+                    <span class="scanner-corner scanner-corner--bl"></span>
+                    <span class="scanner-corner scanner-corner--br"></span>
+                    <div class="scanner-line"></div>
+                  </div>
+                </div>
+
+                <div class="scanner-text">
+                  <div class="scanner-head">
+                    <div class="scanner-head-text">
+                      <p class="scanner-title">Barcode scanner active</p>
+                      <p class="scanner-sub">
+                        {{ scanAction === 'restock'
+                          ? 'Scan a product to open its restock window.'
+                          : 'Scan a product to find it in the list.' }}
+                      </p>
+                    </div>
+                    <button type="button" class="scanner-close" @click="toggleScanner" aria-label="Stop scanner">
+                      <i class="fa-solid fa-xmark"></i>
+                    </button>
+                  </div>
+
+                  <div class="scanner-toggles">
+                    <!-- What a scan does -->
+                    <div class="scanner-mode-toggle" role="group" aria-label="What a scan does">
+                      <button type="button" class="smode-btn" :class="{ 'smode-btn--active': scanAction === 'restock' }" @click="scanAction = 'restock'">
+                        <i class="fa-solid fa-boxes-stacked"></i> Restock
+                      </button>
+                      <button type="button" class="smode-btn" :class="{ 'smode-btn--active': scanAction === 'find' }" @click="scanAction = 'find'">
+                        <i class="fa-solid fa-magnifying-glass"></i> Find product
+                      </button>
+                    </div>
+
+                    <!-- Scanner type: USB (keyboard-wedge) vs Camera -->
+                    <div class="scanner-mode-toggle" role="group" aria-label="Scanner type">
+                      <button type="button" class="smode-btn" :class="{ 'smode-btn--active': scanMode === 'usb' }" @click="setScanMode('usb')">
+                        <i class="fa-solid fa-keyboard"></i> USB scanner
+                      </button>
+                      <button type="button" class="smode-btn" :class="{ 'smode-btn--active': scanMode === 'camera' }" @click="setScanMode('camera')">
+                        <i class="fa-solid fa-camera"></i> Camera
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="scanner-input-row">
+                    <template v-if="scanMode === 'usb'">
+                      <input
+                        ref="barcodeInput"
+                        v-model="barcodeBuffer"
+                        @keydown="onBarcodeKey"
+                        class="barcode-hidden-input"
+                        placeholder="Scan or type barcode…"
+                        aria-label="Barcode"
+                        autofocus
+                      />
+                      <p v-if="barcodeBuffer" class="barcode-preview">
+                        <i class="fa-solid fa-barcode"></i> {{ barcodeBuffer }}
+                      </p>
+                      <transition name="feedback-fade" mode="out-in">
+                        <p v-if="scanFeedback" :key="scanFeedback.text" class="barcode-hint" :class="`barcode-hint--${scanFeedback.type}`">
+                          <i class="fa-solid" :class="scanFeedback.type === 'success' ? 'fa-circle-check' : 'fa-triangle-exclamation'"></i>
+                          {{ scanFeedback.text }}
+                        </p>
+                        <p v-else class="barcode-hint">Waiting for scan…</p>
+                      </transition>
+                    </template>
+
+                    <template v-else>
+                      <div class="camera-scan-wrap">
+                        <div class="camera-scan-box-outer">
+                          <div :id="CAMERA_ELEMENT_ID" class="camera-scan-box"></div>
+
+                          <!-- Success flash: unmistakable confirmation that a scan registered -->
+                          <transition name="flash-pop">
+                            <div v-if="cameraFlashVisible" class="camera-flash-overlay">
+                              <div class="camera-flash-check"><i class="fa-solid fa-check"></i></div>
+                            </div>
+                          </transition>
+
+                          <!-- Idle reticle: shows the camera is live and looking -->
+                          <div v-if="!cameraStarting && !cameraError && !cameraFlashVisible" class="camera-reticle">
+                            <span class="camera-reticle-corner camera-reticle-corner--tl"></span>
+                            <span class="camera-reticle-corner camera-reticle-corner--tr"></span>
+                            <span class="camera-reticle-corner camera-reticle-corner--bl"></span>
+                            <span class="camera-reticle-corner camera-reticle-corner--br"></span>
+                          </div>
+                        </div>
+
+                        <p v-if="cameraStarting" class="barcode-hint"><i class="fa-solid fa-spinner fa-spin"></i> Starting camera…</p>
+                        <p v-else-if="cameraError" class="barcode-hint barcode-hint--error"><i class="fa-solid fa-triangle-exclamation"></i> {{ cameraError }}</p>
+                        <template v-else>
+                          <transition name="feedback-fade" mode="out-in">
+                            <p v-if="scanFeedback" :key="scanFeedback.text" class="barcode-hint" :class="`barcode-hint--${scanFeedback.type}`">
+                              <i class="fa-solid" :class="scanFeedback.type === 'success' ? 'fa-circle-check' : 'fa-triangle-exclamation'"></i>
+                              {{ scanFeedback.text }}
+                            </p>
+                            <p v-else class="barcode-hint">Point camera at a barcode…</p>
+                          </transition>
+                          <p v-if="cameraHint" class="barcode-hint barcode-hint--tip">
+                            <i class="fa-solid fa-lightbulb"></i> {{ cameraHint }}
+                          </p>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </transition>
         </div>
 
         <!-- Bulk action bar -->
@@ -789,6 +920,7 @@
      3b. Sticky block (pins to the very top of the scrolling area)
      3c. Running numbers (count-up animation, same as the Home page)
      3d. Header watcher (compact "Add Product" button in the sticky toolbar)
+     3e. Barcode scanner (same scanner as the POS: find a product / restock it)
      4. Sizes, prices & stock rules
      5. Size order & the per-size panel
      6. Cut tracking (leftover pieces)
@@ -806,12 +938,32 @@ import Layout from '@/components/Layout.vue'
 import api from '@/api/axios'
 import { ref, reactive, onMounted, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+// Camera barcode scanning (same package as the POS). `npm install html5-qrcode`
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 
 const route  = useRoute()
 const router = useRouter()
 
 const LOW_STOCK_DEFAULT = 5   // same fallback the server uses (StockService)
 const PAGE_SIZE = 10          // products per page
+
+// Barcode scanner (same values as the POS)
+const BARCODE_DUPLICATE_WINDOW_MS = 1200
+const SCAN_DEBOUNCE_MS            = 300
+const SCANNER_KEY_INTERVAL_MS     = 60
+const SCANNER_MESSAGE_TIMEOUT_MS  = 3000
+const CAMERA_ELEMENT_ID           = 'pl-camera-scanner'
+const CAMERA_FORMATS = [
+  Html5QrcodeSupportedFormats.QR_CODE,
+  Html5QrcodeSupportedFormats.EAN_13,
+  Html5QrcodeSupportedFormats.EAN_8,
+  Html5QrcodeSupportedFormats.UPC_A,
+  Html5QrcodeSupportedFormats.UPC_E,
+  Html5QrcodeSupportedFormats.CODE_128,
+  Html5QrcodeSupportedFormats.CODE_39,
+  Html5QrcodeSupportedFormats.CODABAR,
+  Html5QrcodeSupportedFormats.ITF,
+]
 
 /* ── 2. STATE ─────────────────────────────────────────────────── */
 // data
@@ -889,6 +1041,27 @@ const remnantFilter = ref('available')
 const remnantSearch = ref('')
 const remnantBusyId = ref(null)
 const remnantError  = ref('')
+
+// barcode scanner
+const scannerActive      = ref(false)
+const scanMode           = ref('usb')    // 'usb' (keyboard-wedge scanner) | 'camera'
+const scanAction         = ref('restock') // 'restock' = open its restock window · 'find' = jump to the product in the list
+const barcodeBuffer      = ref('')
+const barcodeInput       = ref(null)
+const scanFeedback       = ref(null)     // { type: 'success' | 'error', text }
+const cameraFlashVisible = ref(false)
+const cameraHint         = ref('')
+const cameraStarting     = ref(false)
+const cameraError        = ref('')
+let scanFeedbackTimer = null
+let cameraFlashTimer  = null
+let cameraHintTimer   = null
+let barcodeTimer      = null
+let lastScanCode      = ''
+let lastScanAt        = 0
+let keyTimestamps     = []
+let html5QrCode       = null
+let cameraStopping    = null   // Promise guarding overlapping stop/start calls
 
 /* ── 3. SMALL HELPERS ─────────────────────────────────────────── */
 const setMenuButtonRef = id => el => { if (el) menuButtonRefs.set(id, el); else menuButtonRefs.delete(id) }
@@ -1098,6 +1271,321 @@ function setupHeaderObserver() {
     { threshold: 0 }
   )
   headerObserver.observe(headerRef.value)
+}
+
+/* ── 3e. BARCODE SCANNER ──────────────────────────────────────────
+   Same scanner as the POS (USB keyboard-wedge scanner OR the device camera).
+   A scan finds the product by its barcode / SKU (or a size's own barcode, when a
+   size has one), then does one of two things:
+     FIND    → clears any filter that hides it, opens its page, opens its sizes
+               and flashes its row (same highlight as a notification link)
+     RESTOCK → opens the restock window for that product (and that size, when
+               the barcode belongs to one size; otherwise the size with least stock)
+   Scans are ignored while a window is open so a stray scan never changes a quantity. */
+const anyModalOpen = () => modalVisible.value || showDeleteModal.value || showBulkDeleteModal.value
+
+function resetScanState() {
+  barcodeBuffer.value = ''
+  scanFeedback.value = null
+  cameraFlashVisible.value = false
+  cameraHint.value = ''
+  cameraError.value = ''
+  keyTimestamps = []
+  lastScanCode = ''
+  lastScanAt = 0
+  clearTimeout(barcodeTimer)
+  clearTimeout(scanFeedbackTimer)
+  clearTimeout(cameraFlashTimer)
+  resetGlobalBuffer()
+}
+
+function toggleScanner() {
+  scannerActive.value = !scannerActive.value
+  resetScanState()
+  if (scannerActive.value) {
+    if (scanMode.value === 'usb') nextTick(() => barcodeInput.value?.focus())
+    // Camera mode starts from onScannerBannerEnter() once the banner is open.
+  } else {
+    stopCamera()
+  }
+}
+function stopScanner() { if (scannerActive.value) toggleScanner() }
+
+function onScannerBannerEnter() {
+  if (scannerActive.value && scanMode.value === 'camera') startCamera()
+}
+async function setScanMode(mode) {
+  if (scanMode.value === mode) return
+  if (scanMode.value === 'camera') await stopCamera()
+  scanMode.value = mode
+  scanFeedback.value = null
+  cameraHint.value = ''
+  cameraError.value = ''
+  if (!scannerActive.value) return
+  if (mode === 'camera') startCamera()
+  else nextTick(() => barcodeInput.value?.focus())
+}
+
+/** Tells a hardware (keyboard-wedge) scanner's rapid keystroke burst apart from a person
+ *  typing by hand. Manual typing is never auto-submitted: it always waits for Enter. */
+function onBarcodeKey(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    clearTimeout(barcodeTimer)
+    keyTimestamps = []
+    const code = barcodeBuffer.value.trim()
+    barcodeBuffer.value = ''
+    if (code) handleScannedCode(code)
+    return
+  }
+
+  if (e.key.length !== 1 && e.key !== 'Backspace') return
+
+  clearTimeout(barcodeTimer)
+
+  if (e.key === 'Backspace') {
+    keyTimestamps = []
+    return
+  }
+
+  keyTimestamps.push(Date.now())
+  if (keyTimestamps.length > 6) keyTimestamps.shift()
+
+  const looksLikeScanner = keyTimestamps.length >= 3 &&
+    keyTimestamps.slice(1).every((t, i) => t - keyTimestamps[i] <= SCANNER_KEY_INTERVAL_MS)
+
+  if (looksLikeScanner) {
+    barcodeTimer = setTimeout(() => {
+      const code = barcodeBuffer.value.trim()
+      if (code.length >= 4) {
+        barcodeBuffer.value = ''
+        keyTimestamps = []
+        handleScannedCode(code)
+      }
+    }, SCAN_DEBOUNCE_MS)
+  }
+}
+
+/** USB scanner without clicking anything.
+ *  A keyboard-wedge scanner just "types" the barcode very fast and ends with Enter. While the
+ *  scanner is on, this listens for that burst on the whole page, so nothing has to be focused
+ *  first. Normal typing is never touched:
+ *    - keys typed into a field (search box, quantity…) are ignored
+ *    - keys further apart than GLOBAL_KEY_GAP_MS reset the buffer, so slow human typing is
+ *      never mistaken for a scan
+ *  When the scanner input itself has focus it handles its own keys (onBarcodeKey). */
+const GLOBAL_KEY_GAP_MS = 100
+let globalBuf   = ''
+let globalLast  = 0
+let globalTimer = null
+function resetGlobalBuffer() { globalBuf = ''; globalLast = 0; clearTimeout(globalTimer) }
+
+function onScannerGlobalKeydown(e) {
+  if (!scannerActive.value || scanMode.value !== 'usb' || view.value !== 'products') return
+  if (anyModalOpen()) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+
+  const t = document.activeElement
+  if (t && t === barcodeInput.value) return   // the scanner input handles its own keys
+  if (t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable)) return
+
+  if (e.key === 'Enter') {
+    if (globalBuf.length >= 3) {
+      e.preventDefault()
+      const code = globalBuf
+      resetGlobalBuffer()
+      handleScannedCode(code)
+    } else {
+      resetGlobalBuffer()
+    }
+    return
+  }
+  if (e.key.length !== 1) return
+
+  const now = Date.now()
+  if (now - globalLast > GLOBAL_KEY_GAP_MS) globalBuf = ''   // too slow to be a scanner: start over
+  globalLast = now
+  globalBuf += e.key
+  if (globalBuf.length > 1) e.preventDefault()               // part of a burst: keep it off the page
+
+  // Scanners that send no Enter: submit once the burst stops
+  clearTimeout(globalTimer)
+  globalTimer = setTimeout(() => {
+    const code = globalBuf
+    resetGlobalBuffer()
+    if (code.length >= 4) handleScannedCode(code)
+  }, SCAN_DEBOUNCE_MS)
+}
+
+/** Clicking empty space (not a button or field) hands the keyboard back to the scanner input. */
+function onScannerClickAway(e) {
+  if (!scannerActive.value || scanMode.value !== 'usb' || view.value !== 'products' || anyModalOpen()) return
+  if (e.target.closest('input, select, textarea, button, a, label')) return
+  barcodeInput.value?.focus()
+}
+
+function showFeedback(type, text, duration = SCANNER_MESSAGE_TIMEOUT_MS) {
+  scanFeedback.value = { type, text }
+  clearTimeout(scanFeedbackTimer)
+  scanFeedbackTimer = setTimeout(() => { scanFeedback.value = null }, duration)
+}
+const showScannerMessage = msg => showFeedback('error', msg)
+function showScanSuccess(name) {
+  showFeedback('success', `Found: ${name}`, 1500)
+  if (scanMode.value === 'camera') {
+    cameraFlashVisible.value = true
+    clearTimeout(cameraFlashTimer)
+    cameraFlashTimer = setTimeout(() => { cameraFlashVisible.value = false }, 850)
+  }
+  scheduleCameraHint()
+}
+function scheduleCameraHint() {
+  clearTimeout(cameraHintTimer)
+  cameraHint.value = ''
+  if (scanMode.value !== 'camera' || !scannerActive.value) return
+  cameraHintTimer = setTimeout(() => {
+    cameraHint.value = 'Having trouble? Hold the barcode flat and steady, fill the frame, and make sure there\u2019s good lighting.'
+  }, 5000)
+}
+
+// Matches the barcode (or SKU) of a product, or the barcode of one of its sizes.
+function findByCode(code) {
+  const c = String(code).trim().toLowerCase()
+  const same = val => val != null && String(val).trim().toLowerCase() === c
+  for (const p of products.value) {
+    if (same(p.Barcode) || same(p.barcode) || same(p.SKU)) return { product: p, variantId: null }
+    const v = variantsOf(p).find(x => same(x.Barcode) || same(x.barcode) || same(x.SKU))
+    if (v) return { product: p, variantId: v.VariantID }
+  }
+  return null
+}
+
+/** Single entry point for ANY scan source (USB keyboard-wedge or camera). */
+function handleScannedCode(rawCode) {
+  const code = String(rawCode ?? '').trim()
+  if (!code) return
+  if (anyModalOpen()) return   // a window is open: ignore stray scans
+  const now = Date.now()
+  if (code === lastScanCode && (now - lastScanAt) < BARCODE_DUPLICATE_WINDOW_MS) return
+  lastScanCode = code
+  lastScanAt = now
+  lookupAndHandle(code)
+}
+
+async function lookupAndHandle(code) {
+  if (loading.value) { showScannerMessage('Products are still loading. Try again in a moment.'); return }
+
+  let hit = findByCode(code)
+
+  // Not in the loaded list: ask the server (same endpoint the POS uses).
+  if (!hit) {
+    try {
+      const { data } = await api.get(`/api/products/barcode/${encodeURIComponent(code)}`, { skipLoading: true })
+      const id = data?.product?.ProductID ?? data?.product?.id
+      const product = id != null ? products.value.find(p => String(p.ProductID) === String(id)) : null
+      if (data?.success && product) hit = { product, variantId: null }
+    } catch (err) {
+      console.error('barcode lookup error:', err)
+    }
+  }
+
+  if (!hit) { showScannerMessage('Product not found.'); return }
+  handleFoundProduct(hit.product, hit.variantId)
+}
+
+function handleFoundProduct(product, variantId = null) {
+  showScanSuccess(product.ProductName)
+  if (scanAction.value === 'restock') {
+    openRestockModal(product, variantId)
+  } else {
+    locateProduct(product)
+  }
+}
+
+/* FIND: make sure the product is visible, open its page and sizes, scroll to it and flash it. */
+async function locateProduct(product) {
+  closeMenu()
+  // A filter, category or search may hide it: clear them first.
+  if (!filteredProducts.value.some(p => p.ProductID === product.ProductID)) resetFilters()
+  await nextTick()
+
+  const idx = filteredProducts.value.findIndex(p => p.ProductID === product.ProductID)
+  if (idx >= 0) page.value = Math.floor(idx / PAGE_SIZE) + 1
+
+  highlightedProductId.value = product.ProductID
+  if (sizeCount(product) > 1) {
+    expandedIds.value = new Set([...expandedIds.value, product.ProductID])
+  }
+
+  await nextTick()
+  await nextTick()
+  const el = document.querySelector(`[data-product-row="${product.ProductID}"]`)
+  if (el) {
+    // stop just below the pinned block (cards + toolbar + scanner banner) instead of sliding under it
+    const sticky = stickyRef.value
+    const stuck  = !!sticky && getComputedStyle(sticky).position === 'sticky'
+    el.style.scrollMarginTop = `${(stuck ? sticky.offsetHeight : 0) + 16}px`
+    el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  clearTimeout(highlightTimer)
+  highlightTimer = setTimeout(() => { highlightedProductId.value = null }, 3000)
+}
+
+/* ── Camera scanning (html5-qrcode), reusing handleScannedCode ── */
+function describeCameraError(e) {
+  const name = e?.name || ''
+  if (name === 'NotAllowedError') return 'Camera access was denied. Allow camera permission in your browser and try again.'
+  if (name === 'NotFoundError') return 'No camera was found on this device.'
+  if (name === 'NotReadableError') return 'Camera is already in use by another application.'
+  if (name === 'OverconstrainedError') return 'No matching camera could be found on this device.'
+  const msg = String(e?.message || e || '').toLowerCase()
+  if (msg.includes('secure') || msg.includes('https')) return 'Camera access requires HTTPS (or localhost).'
+  return 'Unable to access camera. Check permissions and try again.'
+}
+async function startCamera() {
+  if (html5QrCode || cameraStarting.value) return
+  if (cameraStopping) await cameraStopping.catch(() => {})
+
+  cameraError.value = ''
+  cameraStarting.value = true
+  try {
+    await nextTick() // make sure the camera element exists
+    html5QrCode = new Html5Qrcode(CAMERA_ELEMENT_ID, {
+      formatsToSupport: CAMERA_FORMATS,
+      verbose: false,
+    })
+    await html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 640, height: 480 } },
+      (decodedText) => handleScannedCode(decodedText),
+      () => { /* per-frame "not found" noise, ignore */ }
+    )
+    scheduleCameraHint()
+  } catch (e) {
+    cameraError.value = describeCameraError(e)
+    console.error('camera start error:', e)
+    html5QrCode = null
+  } finally {
+    cameraStarting.value = false
+  }
+}
+async function stopCamera() {
+  clearTimeout(cameraHintTimer)
+  cameraHint.value = ''
+  if (!html5QrCode) return
+  const instance = html5QrCode
+  html5QrCode = null
+  cameraStopping = (async () => {
+    try {
+      await instance.stop()
+      instance.clear()
+    } catch (e) {
+      console.error('camera stop error:', e)
+    }
+  })()
+  await cameraStopping
+  cameraStopping = null
 }
 
 /* ── VIEW SWITCH (Products / Cut tracking) ── */
@@ -1681,8 +2169,9 @@ const modalThreshold = computed(() =>
 )
 const modalStillLow = computed(() => modalNewStock.value <= modalThreshold.value)
 
-// `preferredVariantId` comes from clicking a size tile; otherwise the size with the least stock is pre-selected.
+// `preferredVariantId` comes from clicking a size tile (or a size's own barcode); otherwise the size with the least stock is pre-selected.
 function openRestockModal(product, preferredVariantId = null) {
+  closeMenu()
   modalProduct.value = product
   restockQty.value = 1
   const vs = variantsOf(product)
@@ -1697,10 +2186,13 @@ function openRestockModal(product, preferredVariantId = null) {
   nextTick(() => document.querySelector('.size-pick-btn--active')?.scrollIntoView({ block: 'nearest' }))
 }
 function closeRestockModal() {
+  const wasOpen = modalVisible.value
   modalVisible.value = false
   modalProduct.value = null
   restockQty.value = 1
   restockVariantId.value = null
+  // back to scanning: hand the keyboard back to the USB scanner input
+  if (wasOpen && scannerActive.value && scanMode.value === 'usb') nextTick(() => barcodeInput.value?.focus())
 }
 
 async function submitRestock() {
@@ -1761,7 +2253,12 @@ watch(totalPages, t => { if (page.value > t) page.value = t })
 // Changing a filter or page clears the selection so you can never delete rows that are no longer on screen.
 watch([stockFilter, selectedCategory, searchQuery, page], clearSelection)
 // The sticky block only exists on the Products view: re-measure whenever the view changes or the table height changes.
-watch(view, () => { calibrations = 0; nextTick(syncSticky) })
+// The scanner lives on the Products view only, so it switches off when you leave it.
+watch(view, v => {
+  calibrations = 0
+  if (v !== 'products') stopScanner()
+  nextTick(syncSticky)
+})
 watch(loading, () => nextTick(syncSticky))
 
 // Running numbers: count up from 0 when the data finishes loading and whenever the view switches…
@@ -1780,6 +2277,8 @@ onMounted(async () => {
 
   document.addEventListener('click', onClickOutside)
   document.addEventListener('keydown', onKeydown)
+  window.addEventListener('keydown', onScannerGlobalKeydown, true)
+  document.addEventListener('click', onScannerClickAway)
 
   nextTick(setupSticky)     // pin the cards / search / filters to the very top
   nextTick(setupHeaderObserver)   // show the compact Add Product button once the header scrolls away
@@ -1796,11 +2295,19 @@ onBeforeUnmount(() => {
   clearTimeout(highlightTimer)
   clearTimeout(messageTimer)
   clearTimeout(flashTimer)
+  clearTimeout(barcodeTimer)
+  clearTimeout(scanFeedbackTimer)
+  clearTimeout(cameraFlashTimer)
+  clearTimeout(cameraHintTimer)
+  clearTimeout(globalTimer)
   cancelAnimationFrame(animRaf)
+  stopCamera()
   teardownSticky()
   headerObserver?.disconnect()
   document.removeEventListener('click', onClickOutside)
   document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keydown', onScannerGlobalKeydown, true)
+  document.removeEventListener('click', onScannerClickAway)
 })
 </script>
 
@@ -1812,6 +2319,7 @@ onBeforeUnmount(() => {
      C. Toolbar & sticky block   H. Cut tracking
      D. Buttons & alerts         I. Modals
      E. Bulk bar                 J. Responsive (no horizontal scroll) / motion
+     C2. Barcode scanner (banner + scan button)
 
    Breakpoints (same idea as Inventory Logs and Reports):
      ≥1500px  large screens  (roomier gaps and side padding)
@@ -1844,7 +2352,7 @@ onBeforeUnmount(() => {
   --pl-amber:          #f59e0b;
   --radius: 16px;
 
-  /* ── SPACE TUNING (same values as Home, Reports and Inventory Logs) ──
+  /* ── SPACE TUNING (same values as Home, Reports and the Categories pages) ──
      The app shell (Layout.vue) adds its own padding around every page.
      --bleed-x / --bleed-y let this page reclaim part of that padding
      (left, right and top) on EVERY screen size; each breakpoint below sets
@@ -1852,14 +2360,18 @@ onBeforeUnmount(() => {
      Raise a bleed value to push content closer to the edge; lower it (or set
      it to 0px) if content ever touches the sidebar, top bar or screen edge.
 
-     The top of the page was pulled up: --bleed-y is larger and the page's own top
-     padding is smaller, so the header sits higher and the table gets more room.
+     TOP SPACING: the title sits at (page top padding 16px − --bleed-y) from the
+     top of the shell's padding. --bleed-y was 30px with only 8px of top padding,
+     which pulled "INVENTORY / Product List" up under the top bar. It is now 14px
+     (10px on tablets, 8px on phones) with 16px of top padding, the same as the
+     Categories pages. LOWER --bleed-y to move the title down, RAISE it to move
+     it up.
 
      IMPORTANT: do NOT add `max-width: 100%` to .prod-list-page. It caps the width at
      the shell's content box, so the negative side margins below can no longer
      stretch the page and a strip is left empty. */
   --bleed-x: 30px;
-  --bleed-y: 30px;
+  --bleed-y: 14px;
   --pl-gap: 12px;
   --pl-pad-x: 24px;
 
@@ -1875,7 +2387,7 @@ onBeforeUnmount(() => {
   min-height: 100%;
   overflow-x: clip;             /* the page never scrolls sideways (clip, so sticky keeps working) */
   background: var(--pl-bg);
-  padding: 8px max(var(--pl-pad-x), env(safe-area-inset-right)) 40px max(var(--pl-pad-x), env(safe-area-inset-left));
+  padding: 16px max(var(--pl-pad-x), env(safe-area-inset-right)) 40px max(var(--pl-pad-x), env(safe-area-inset-left));
   /* reclaim the shell's top / left / right padding on every screen size */
   margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) 0;
   font-family: 'Inter', system-ui, sans-serif;
@@ -2053,6 +2565,123 @@ onBeforeUnmount(() => {
 }
 .form-select:hover { border-color: var(--pl-accent-border); }
 .form-select:focus { border-color: var(--pl-accent); box-shadow: 0 0 0 3px var(--pl-ring); }
+
+/* ── C2. BARCODE SCANNER ──
+   Same scanner as the POS. The scan button sits in the toolbar; the banner opens under it
+   (inside the sticky block, so it stays visible while the table scrolls). */
+.scan-btn { white-space: nowrap; flex-shrink: 0; }
+.scan-btn--active,
+.scan-btn--active:hover {
+  background: var(--pl-accent); border-color: var(--pl-accent); color: #fff;
+  box-shadow: 0 2px 8px rgba(234,88,12,.3);
+}
+
+.scanner-banner {
+  background: var(--pl-surface);
+  border: 1.5px solid var(--pl-accent-border);
+  border-radius: var(--radius); overflow: hidden;
+  box-shadow: var(--c-shadow-sm);
+  transition: background-color .22s, border-color .22s;
+}
+.scanner-banner-inner { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; }
+.scanner-anim { flex-shrink: 0; padding-top: 2px; }
+.scanner-frame { width: 52px; height: 52px; position: relative; display: flex; align-items: center; justify-content: center; }
+.scanner-corner { position: absolute; width: 12px; height: 12px; border-color: var(--pl-accent); border-style: solid; }
+.scanner-corner--tl { top: 0;    left: 0;  border-width: 2px 0 0 2px; }
+.scanner-corner--tr { top: 0;    right: 0; border-width: 2px 2px 0 0; }
+.scanner-corner--bl { bottom: 0; left: 0;  border-width: 0 0 2px 2px; }
+.scanner-corner--br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+.scanner-line {
+  width: 36px; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--pl-accent), transparent);
+  animation: scan-anim 1.4s ease-in-out infinite;
+}
+@keyframes scan-anim { 0% { transform: translateY(-16px); opacity: .4; } 50% { opacity: 1; } 100% { transform: translateY(16px); opacity: .4; } }
+
+.scanner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.scanner-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.scanner-head-text { min-width: 0; }
+.scanner-title { font-size: 13.5px; font-weight: 700; color: var(--pl-text-primary); margin: 0 0 2px; }
+.scanner-sub   { font-size: 12px; color: var(--pl-text-muted); margin: 0; }
+.scanner-close {
+  width: 28px; height: 28px; flex-shrink: 0; border: none; border-radius: 8px;
+  background: var(--pl-surface-raised); color: var(--pl-text-muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 12px;
+  transition: background-color .15s, color .15s;
+}
+.scanner-close:hover { background: var(--pl-border-strong); color: var(--pl-text-primary); }
+.scanner-close:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--pl-ring); }
+
+.scanner-toggles { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.scanner-mode-toggle { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.smode-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 11px;
+  border: 1.5px solid var(--pl-border-strong); border-radius: 20px;
+  background: var(--pl-surface); color: var(--pl-text-muted);
+  font-size: 11.5px; font-weight: 600; font-family: inherit; cursor: pointer;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+.smode-btn i { font-size: 10.5px; }
+.smode-btn:hover { border-color: var(--pl-accent-border); color: var(--pl-accent); }
+.smode-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--pl-ring); }
+.smode-btn--active, .smode-btn--active:hover { background: var(--pl-accent); border-color: var(--pl-accent); color: #fff; }
+
+.scanner-input-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.barcode-hidden-input {
+  width: 220px; max-width: 100%; height: 34px;
+  border: 1.5px solid var(--pl-border-strong); border-radius: 8px;
+  padding: 0 12px; font-size: 12.5px; font-family: inherit;
+  color: var(--pl-text-primary); background: var(--pl-surface-raised);
+  outline: none; transition: border-color .18s, background-color .22s;
+}
+.barcode-hidden-input:focus { border-color: var(--pl-accent); box-shadow: 0 0 0 3px var(--pl-ring); }
+.barcode-hidden-input::placeholder { color: var(--pl-text-faint); }
+.barcode-preview { font-size: 12.5px; font-weight: 600; color: var(--pl-accent); display: flex; align-items: center; gap: 6px; margin: 0; }
+.barcode-hint    { font-size: 12px; color: var(--pl-text-faint); font-style: italic; margin: 0; display: flex; align-items: center; gap: 6px; }
+.barcode-hint--success { color: var(--pl-green); font-style: normal; font-weight: 600; }
+.barcode-hint--error   { color: var(--pl-red);   font-style: normal; font-weight: 600; }
+.barcode-hint--tip     { color: var(--pl-text-faint); font-style: italic; margin-top: 4px; }
+.feedback-fade-enter-active, .feedback-fade-leave-active { transition: opacity .18s ease; }
+.feedback-fade-enter-from, .feedback-fade-leave-to { opacity: 0; }
+
+.camera-scan-wrap { display: flex; flex-direction: column; gap: 6px; }
+.camera-scan-box-outer { position: relative; width: 220px; max-width: 100%; }
+.camera-scan-box {
+  width: 220px; max-width: 100%; min-height: 140px;
+  border: 1.5px solid var(--pl-border-strong); border-radius: 8px;
+  overflow: hidden; background: var(--pl-surface-raised);
+}
+.camera-scan-box :deep(video) { border-radius: 8px; }
+
+/* Camera scan feedback */
+.camera-flash-overlay {
+  position: absolute; inset: 0;
+  background: rgba(16,185,129,.30);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px;
+}
+.camera-flash-check {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: var(--pl-green); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; box-shadow: 0 4px 14px rgba(16,185,129,.45);
+}
+.flash-pop-enter-active { transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), opacity .18s ease; }
+.flash-pop-leave-active { transition: opacity .25s ease; }
+.flash-pop-enter-from   { opacity: 0; transform: scale(.6); }
+.flash-pop-leave-to     { opacity: 0; }
+
+.camera-reticle { position: absolute; inset: 14px; pointer-events: none; }
+.camera-reticle-corner { position: absolute; width: 16px; height: 16px; border-color: rgba(255,255,255,.85); border-style: solid; }
+.camera-reticle-corner--tl { top: 0;    left: 0;  border-width: 2px 0 0 2px; }
+.camera-reticle-corner--tr { top: 0;    right: 0; border-width: 2px 2px 0 0; }
+.camera-reticle-corner--bl { bottom: 0; left: 0;  border-width: 0 0 2px 2px; }
+.camera-reticle-corner--br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+.scanner-slide-enter-active { transition: opacity .2s ease, max-height .24s ease; max-height: 340px; overflow: hidden; }
+.scanner-slide-leave-active { transition: opacity .16s ease, max-height .2s ease; overflow: hidden; }
+.scanner-slide-enter-from, .scanner-slide-leave-to { opacity: 0; max-height: 0; }
 
 /* ── D. BUTTONS & ALERTS ── */
 .btn {
@@ -2633,14 +3262,14 @@ html[data-theme="dark"] .del-modal-chip-avatar { background: rgba(244,63,94,.18)
 
 /* Tablet landscape: 5 cards no longer fit one row (3 across), a tighter shell bleed */
 @media (max-width: 1100px) {
-  .prod-list-page { --bleed-x: 22px; --bleed-y: 24px; }
+  .prod-list-page { --bleed-x: 22px; --bleed-y: 10px; }
   .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kpi-strip--cuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Tablet portrait */
 @media (max-width: 900px) {
-  .prod-list-page { --pl-pad-x: 16px; --pl-gap: 12px; padding-top: 8px; padding-bottom: 32px; }
+  .prod-list-page { --pl-pad-x: 16px; --pl-gap: 12px; padding-top: 16px; padding-bottom: 32px; }
 }
 
 /* Narrow screens: every table row becomes a labelled card */
@@ -2678,8 +3307,8 @@ html[data-theme="dark"] .del-modal-chip-avatar { background: rgba(244,63,94,.18)
    padding, big touch targets (≥ 40px), a bottom-sheet restock modal, single-column cards. */
 @media (max-width: 700px) {
   .prod-list-page {
-    --bleed-x: 16px; --bleed-y: 12px; --pl-pad-x: 12px; --pl-gap: 10px;
-    padding-top: 12px;
+    --bleed-x: 16px; --bleed-y: 8px; --pl-pad-x: 12px; --pl-gap: 10px;
+    padding-top: 16px;
     padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -2711,6 +3340,15 @@ html[data-theme="dark"] .del-modal-chip-avatar { background: rgba(244,63,94,.18)
   .form-select { width: 100%; height: 44px; font-size: 14px; }
   .toolbar-end { margin-left: 0; }
   .toolbar-end .btn, .tool-btn { flex: 1; justify-content: center; height: 44px; }
+
+  /* Scanner banner stacks; the scan field and camera use the full width */
+  .scanner-banner-inner { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+  .scanner-anim { display: none; }
+  .smode-btn { height: 36px; padding: 0 12px; }
+  .scanner-toggles { flex-direction: column; align-items: flex-start; }
+  .barcode-hidden-input { width: 100%; height: 44px; font-size: 16px; }
+  .camera-scan-box-outer, .camera-scan-box { width: 100%; }
+  .scanner-close { width: 36px; height: 36px; }
 
   /* Bulk bar stacks */
   .bulk-bar { flex-direction: column; align-items: stretch; }
@@ -2777,11 +3415,14 @@ html[data-theme="dark"] .del-modal-chip-avatar { background: rgba(244,63,94,.18)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk, .row-highlight td, .sizes-panel, .kpi-strip .kpi-card, .table-card--flash { animation: none; }
+  .sk, .row-highlight td, .sizes-panel, .kpi-strip .kpi-card, .table-card--flash, .scanner-line { animation: none; }
   .kpi-card, .size-tile, .btn, .restock-btn, .sizes-btn i, .sticky-controls, .kpi-hint i { transition: none; }
   .kpi-card:hover, .size-tile:hover, .kpi-card:hover .kpi-hint i { transform: none; }
   .modal-fade-enter-active, .modal-fade-leave-active,
-  .alert-fade-enter-active, .alert-fade-leave-active { transition: none; }
+  .alert-fade-enter-active, .alert-fade-leave-active,
+  .scanner-slide-enter-active, .scanner-slide-leave-active,
+  .feedback-fade-enter-active, .feedback-fade-leave-active,
+  .flash-pop-enter-active, .flash-pop-leave-active { transition: none; }
 }
 </style>
 

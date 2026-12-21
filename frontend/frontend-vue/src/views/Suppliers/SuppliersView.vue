@@ -719,28 +719,27 @@ onBeforeUnmount(() => {
   --radius:           16px;
   --s-ease:           cubic-bezier(.16, 1, .3, 1);
 
-  /* ── SPACE TUNING (same values as Settings, Home, Reports and Inventory Logs) ──
-     The app shell (Layout.vue) adds roughly 64px of its own padding around
-     every page. --bleed-* lets this page reclaim part of it on desktop.
-     Raise a value to push the content closer to the edge, lower it (or set
-     it to 0px) if content ever touches the sidebar or top bar.
-     --bleed-b reclaims the shell's bottom padding, which is what stops a
-     short page from showing a scrollbar. */
-  --bleed-x: 32px;
-  --bleed-y: 30px;
+  /* ── SPACE TUNING ──
+     The app shell (Layout.vue) pads the scrolling area by only 4px at the top
+     (28px left/right, 40px bottom). --bleed-* lets this page reclaim part of
+     that padding. The TOP bleed must stay at 0px: any positive value pulls the
+     page title up underneath the top bar, which is what was hiding it.
+     Raise --bleed-x to push content closer to the sides; keep it at or below
+     the shell's side padding (28px desktop, 20px tablet, 14px phone).
+     --bleed-b reclaims the shell's bottom padding so a short page doesn't scroll. */
+  --bleed-x: 28px;
+  --bleed-y: 0px;
   --bleed-b: 30px;
-  /* Same idea for tablet and phone (below 1001px). The shell pads those screens
-     too, so the page pulls out into that padding. Raise these to use more space,
-     lower them (or use 0px) if content gets cut off at the screen edge. */
+  /* Same idea for tablet and phone (below 1001px). */
   --bleed-xm: 12px;
-  --bleed-ym: 12px;
+  --bleed-ym: 0px;
   --bleed-bm: 12px;
   /* --sticky-top: where the search bar sticks. The app shell pads the scrolling area,
      and sticky elements stick at the inside edge of that padding, which left a gap
      above the bar. The page measures that padding on load / resize and cancels it
-     (see syncStickyTop); -32px is only the starting value.
+     (see syncStickyTop); -4px is only the starting value.
      --toolbar-h: height of the search/selection bar; the column titles stick right below it. */
-  --sticky-top: -32px;
+  --sticky-top: -4px;
   --toolbar-h: 67px;
   --s-gap: 14px;
 
@@ -748,7 +747,7 @@ onBeforeUnmount(() => {
      border-box keeps the padding inside the width. */
   box-sizing: border-box;
   background: var(--s-bg);
-  padding: 12px 16px 20px;
+  padding: 6px 16px 20px;
   font-family: 'Inter', system-ui, sans-serif;
   display: flex; flex-direction: column; gap: var(--s-gap);
   transition: background-color .22s ease;
@@ -1043,8 +1042,9 @@ html[data-theme="dark"] .row-btn--delete { color: #F87171; }
 .pg-btn--nav { padding: 0 12px; }
 .pg-gap { min-width: 22px; text-align: center; font-size: 13px; color: var(--s-text-faint); user-select: none; }
 
-/* ── RESPONSIVE (same breakpoints as Settings, Home, Reports and Inventory Logs) ──
-   Desktop only: pull the page outward into the shell's padding (top, left, right, bottom). */
+/* ── RESPONSIVE ──
+   Desktop only: pull the page outward into the shell's padding (left, right, bottom).
+   The top bleed is 0px so the page title is never hidden under the top bar. */
 @media (min-width: 1001px) {
   .sup-page { margin: calc(-1 * var(--bleed-y)) calc(-1 * var(--bleed-x)) calc(-1 * var(--bleed-b)); }
 }
@@ -1078,7 +1078,7 @@ html[data-theme="dark"] .row-btn--delete { color: #F87171; }
   .row-actions { gap: 6px; }
 }
 @media (max-width: 900px) {
-  .sup-page { padding: 10px 12px 20px; --s-gap: 12px; }
+  .sup-page { padding: 6px 12px 20px; --s-gap: 12px; }
 
   .mobile-select { display: inline-flex; }
   .toolbar { padding: 12px; }
@@ -1120,7 +1120,7 @@ html[data-theme="dark"] .row-btn--delete { color: #F87171; }
   .sk--btn { margin-left: 0; width: 100%; }
 }
 @media (max-width: 700px) {
-  .sup-page { padding: 8px 10px 20px; --s-gap: 10px; }
+  .sup-page { padding: 6px 10px 20px; --s-gap: 10px; }
 
   /* Header stays on one row: title left, compact Add button right */
   .page-header { flex-wrap: nowrap; align-items: center; gap: 10px; }

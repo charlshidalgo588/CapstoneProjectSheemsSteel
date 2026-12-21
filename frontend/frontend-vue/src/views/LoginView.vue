@@ -120,7 +120,7 @@
             </p>
 
             <div class="lw-hero-actions">
-              <button type="button" class="lw-cta lw-cta--primary" @click="scrollToId('lw-catalog')">
+              <button type="button" class="lw-cta lw-cta--primary" @click="openCatalog">
                 <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Browse products
               </button>
               <a :href="`tel:${SHOP_PHONE_TEL}`" class="lw-cta lw-cta--ghost">
@@ -173,21 +173,30 @@
         </div>
       </section>
 
-      <!-- BEST SELLERS — hidden while the visitor is searching -->
+      <!-- BEST SELLERS + "View all products" (opens the catalog modal) -->
       <section
-        v-if="!shopLoading && !shopError && !normalizedShopSearch && displayedBestSellers.length"
+        v-if="!shopLoading && !shopError"
+        id="lw-catalog"
         class="lw-block lw-block--tight"
       >
-        <div class="lw-sec-head">
-          <h2 class="lw-shop-title">
-            <span class="lw-title-bar"></span>{{ bestSellersAreReal ? 'Best Sellers' : 'Featured Products' }}
-          </h2>
-          <p class="lw-shop-sub">
-            {{ bestSellersAreReal ? 'The materials our customers buy the most.' : 'Handpicked from what we have in stock right now.' }}
-          </p>
+        <div class="lw-sec-head lw-sec-head--row">
+          <div class="lw-sec-head-text">
+            <h2 class="lw-shop-title">
+              <span class="lw-title-bar"></span>{{ bestSellersAreReal ? 'Best Sellers' : 'Featured Products' }}
+            </h2>
+            <p class="lw-shop-sub">
+              {{ bestSellersAreReal ? 'The materials our customers buy the most.' : 'Handpicked from what we have in stock right now.' }}
+              Prices are subject to change — please call to confirm availability.
+            </p>
+          </div>
+          <button type="button" class="lw-viewall" @click="openCatalog">
+            View all products
+            <span class="lw-viewall-count">{{ shopProducts.length }}</span>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </button>
         </div>
 
-        <div class="lw-shop-carousel">
+        <div v-if="displayedBestSellers.length" class="lw-shop-carousel">
           <button
             type="button"
             class="lw-shop-nav lw-shop-nav--prev"
@@ -250,119 +259,6 @@
           >
             <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
           </button>
-        </div>
-      </section>
-
-      <!-- ALL PRODUCTS — one flat list, ordered by category, filtered by the dropdown -->
-      <section v-if="!shopLoading && !shopError" id="lw-catalog" class="lw-block lw-catalog">
-        <div class="lw-sec-head">
-          <h2 class="lw-shop-title"><span class="lw-title-bar"></span>All Products</h2>
-          <p class="lw-shop-sub">Tap a product to see its available sizes. Prices are subject to change — please call to confirm availability.</p>
-          <ul class="lw-legend" aria-label="Stock status guide">
-            <li><span class="lw-shop-dot lw-shop-dot--ok"></span><strong>In Stock</strong> plenty available</li>
-            <li><span class="lw-shop-dot lw-shop-dot--low"></span><strong>Low Stock</strong> running low, call to reserve</li>
-            <li><span class="lw-shop-dot lw-shop-dot--oos"></span><strong>Out of Stock</strong> none available right now</li>
-          </ul>
-        </div>
-
-        <div class="lw-catalog-bar">
-          <div class="lw-shop-toolbar">
-            <div class="lw-shop-search">
-              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-              <input v-model="shopSearch" type="text" placeholder="Search products, size, or SKU…" />
-            </div>
-            <div class="lw-dd" ref="catWrap">
-              <button
-                type="button"
-                class="lw-dd-trigger"
-                :class="{ 'lw-dd-trigger--open': catOpen, 'lw-dd-trigger--active': selectedCategory !== 'all' }"
-                aria-haspopup="listbox"
-                :aria-expanded="catOpen"
-                aria-controls="lw-dd-list"
-                @click="toggleCat"
-                @keydown="onCatKeydown"
-              >
-                <i class="fa-solid fa-layer-group lw-dd-lead" aria-hidden="true"></i>
-                <span class="lw-dd-value">{{ selectedCategoryLabel }}</span>
-                <span class="lw-dd-badge">{{ selectedCategoryCount }}</span>
-                <i class="fa-solid fa-chevron-down lw-dd-chevron" aria-hidden="true"></i>
-              </button>
-
-              <transition name="lw-dropdown">
-                <ul v-if="catOpen" id="lw-dd-list" ref="catListEl" class="lw-dd-panel" role="listbox" aria-label="Filter by category">
-                  <template v-for="(c, i) in categoryChoices" :key="c.value">
-                    <li v-if="i === 1" class="lw-dd-sep" role="separator"></li>
-                    <li
-                      class="lw-dd-opt"
-                      :class="{ 'lw-dd-opt--selected': selectedCategory === c.value }"
-                      role="option"
-                      :aria-selected="selectedCategory === c.value"
-                      :data-active="i === catActive ? 'true' : 'false'"
-                      @click="pickCategory(c.value)"
-                      @mousemove="catActive = i"
-                    >
-                      <span class="lw-dd-opt-name">{{ c.name }}</span>
-                      <span class="lw-dd-opt-count">{{ c.count }}</span>
-                      <i class="fa-solid fa-check lw-dd-check" :class="{ 'lw-dd-check--on': selectedCategory === c.value }" aria-hidden="true"></i>
-                    </li>
-                  </template>
-                </ul>
-              </transition>
-            </div>
-            <button v-if="shopSearch || selectedCategory !== 'all'" type="button" class="lw-clear-btn" @click="clearFilters">
-              <i class="fa-solid fa-xmark" aria-hidden="true"></i> Clear
-            </button>
-          </div>
-          <p class="lw-shop-count" aria-live="polite">
-            {{ filteredProducts.length }} product{{ filteredProducts.length === 1 ? '' : 's' }} found
-          </p>
-        </div>
-
-        <div v-if="filteredProducts.length === 0" class="lw-shop-empty">
-          <i class="fa-solid fa-box-open"></i>
-          <p>No products found</p>
-          <button v-if="shopSearch || selectedCategory !== 'all'" type="button" class="lw-shop-retry" @click="clearFilters">Clear filters</button>
-        </div>
-
-        <div class="lw-shop-grid lw-shop-grid--groups">
-          <div
-            v-for="product in filteredProducts"
-            :key="product.id"
-            class="lw-shop-card lw-shop-card--click"
-            :class="{ 'lw-shop-card--oos': shopStockStatus(product) === 'oos' }"
-            tabindex="0"
-            role="button"
-            @click="openProduct(product)"
-            @keydown.enter="openProduct(product)"
-          >
-            <div class="lw-shop-card-img" :class="{ 'lw-shop-card-img--photo': product.image }">
-              <span class="lw-shop-stock-pill">
-                <span class="lw-shop-dot" :class="`lw-shop-dot--${shopStockStatus(product)}`"></span>
-                {{ shopStockShort(product) }}
-              </span>
-              <img v-if="product.image" :src="product.image" :alt="product.name" @error="onShopImgError(product)" />
-              <div v-else class="lw-shop-card-img-placeholder"><i class="fa-solid fa-cube"></i></div>
-            </div>
-            <div class="lw-shop-card-body">
-              <p class="lw-shop-card-name" :title="product.name">{{ product.name }}</p>
-              <p v-if="product.variants.length" class="lw-shop-card-sizes">
-                {{ product.variants.length }} size{{ product.variants.length === 1 ? '' : 's' }} available<template v-if="hasPriceRange(product)"> · price varies</template>
-              </p>
-              <p class="lw-shop-card-avail" :class="`lw-shop-card-avail--${shopStockStatus(product)}`">
-                <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
-                {{ availableText(product) }}
-              </p>
-              <p class="lw-shop-card-price">
-                <span v-if="priceLabel(product)" class="lw-shop-price-from">{{ priceLabel(product) }}</span>
-                <span class="lw-shop-price-currency">₱</span>{{ product.price.toFixed(2) }}
-                <span class="lw-shop-price-unit">{{ priceUnit(product) }}</span>
-              </p>
-              <span class="lw-shop-card-cta">
-                {{ ctaLabel(product) }}
-                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-              </span>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -529,6 +425,186 @@
       </button>
     </transition>
 
+    <!-- CATALOG MODAL — every product, with search, category filter and sorting -->
+    <Teleport to="body">
+      <transition name="fade">
+        <div v-if="showCatalog" class="lw-modal-backdrop lw-modal-backdrop--catalog" @click.self="closeCatalog">
+          <div class="lw-modal lw-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="lw-cat-title">
+
+            <div class="lw-cm-head">
+              <div>
+                <h2 id="lw-cat-title" class="lw-cm-title">All Products</h2>
+                <p class="lw-cm-sub">Tap a product to see its available sizes and prices.</p>
+              </div>
+              <button type="button" class="lw-login-modal-close lw-cm-close" @click="closeCatalog" aria-label="Close">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            <div class="lw-cm-bar">
+              <div class="lw-cm-toolbar">
+                <div class="lw-shop-search">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                  <input ref="catalogSearchEl" v-model="shopSearch" type="text" placeholder="Search products, size, or SKU…" aria-label="Search products" />
+                </div>
+
+                <!-- Category -->
+                <div class="lw-dd" ref="catWrap">
+                  <button
+                    type="button"
+                    class="lw-dd-trigger"
+                    :class="{ 'lw-dd-trigger--open': catOpen, 'lw-dd-trigger--active': selectedCategory !== 'all' }"
+                    aria-haspopup="listbox"
+                    :aria-expanded="catOpen"
+                    aria-controls="lw-dd-list"
+                    @click="toggleCat"
+                    @keydown="onCatKeydown"
+                  >
+                    <i class="fa-solid fa-layer-group lw-dd-lead" aria-hidden="true"></i>
+                    <span class="lw-dd-value">{{ selectedCategoryLabel }}</span>
+                    <span class="lw-dd-badge">{{ selectedCategoryCount }}</span>
+                    <i class="fa-solid fa-chevron-down lw-dd-chevron" aria-hidden="true"></i>
+                  </button>
+
+                  <transition name="lw-dropdown">
+                    <ul v-if="catOpen" id="lw-dd-list" ref="catListEl" class="lw-dd-panel" role="listbox" aria-label="Filter by category">
+                      <template v-for="(c, i) in categoryChoices" :key="c.value">
+                        <li v-if="i === 1" class="lw-dd-sep" role="separator"></li>
+                        <li
+                          class="lw-dd-opt"
+                          :class="{ 'lw-dd-opt--selected': selectedCategory === c.value }"
+                          role="option"
+                          :aria-selected="selectedCategory === c.value"
+                          :data-active="i === catActive ? 'true' : 'false'"
+                          @click="pickCategory(c.value)"
+                          @mousemove="catActive = i"
+                        >
+                          <span class="lw-dd-opt-name">{{ c.name }}</span>
+                          <span class="lw-dd-opt-count">{{ c.count }}</span>
+                          <i class="fa-solid fa-check lw-dd-check" :class="{ 'lw-dd-check--on': selectedCategory === c.value }" aria-hidden="true"></i>
+                        </li>
+                      </template>
+                    </ul>
+                  </transition>
+                </div>
+
+                <!-- Sort -->
+                <div class="lw-dd" ref="sortWrap">
+                  <button
+                    type="button"
+                    class="lw-dd-trigger"
+                    :class="{ 'lw-dd-trigger--open': sortOpen, 'lw-dd-trigger--active': sortBy !== 'category' }"
+                    aria-haspopup="listbox"
+                    :aria-expanded="sortOpen"
+                    aria-controls="lw-sort-list"
+                    @click="toggleSort"
+                    @keydown="onSortKeydown"
+                  >
+                    <i class="fa-solid fa-arrow-down-wide-short lw-dd-lead" aria-hidden="true"></i>
+                    <span class="lw-dd-value">Sort: {{ selectedSortLabel }}</span>
+                    <i class="fa-solid fa-chevron-down lw-dd-chevron" aria-hidden="true"></i>
+                  </button>
+
+                  <transition name="lw-dropdown">
+                    <ul v-if="sortOpen" id="lw-sort-list" ref="sortListEl" class="lw-dd-panel" role="listbox" aria-label="Sort products">
+                      <li
+                        v-for="(c, i) in sortChoices"
+                        :key="c.value"
+                        class="lw-dd-opt"
+                        :class="{ 'lw-dd-opt--selected': sortBy === c.value }"
+                        role="option"
+                        :aria-selected="sortBy === c.value"
+                        :data-active="i === sortActive ? 'true' : 'false'"
+                        @click="pickSort(c.value)"
+                        @mousemove="sortActive = i"
+                      >
+                        <span class="lw-dd-opt-name">{{ c.name }}</span>
+                        <i class="fa-solid fa-check lw-dd-check" :class="{ 'lw-dd-check--on': sortBy === c.value }" aria-hidden="true"></i>
+                      </li>
+                    </ul>
+                  </transition>
+                </div>
+
+                <button v-if="shopSearch || selectedCategory !== 'all' || sortBy !== 'category'" type="button" class="lw-clear-btn" @click="clearFilters">
+                  <i class="fa-solid fa-xmark" aria-hidden="true"></i> Clear
+                </button>
+              </div>
+
+              <p class="lw-shop-count" aria-live="polite">
+                {{ filteredProducts.length }} product{{ filteredProducts.length === 1 ? '' : 's' }} found
+              </p>
+            </div>
+
+            <ul class="lw-legend lw-legend--catalog" aria-label="Stock status guide">
+              <li><span class="lw-shop-dot lw-shop-dot--ok"></span><strong>In Stock</strong> plenty available</li>
+              <li><span class="lw-shop-dot lw-shop-dot--low"></span><strong>Low Stock</strong> call to reserve</li>
+              <li><span class="lw-shop-dot lw-shop-dot--oos"></span><strong>Out of Stock</strong></li>
+            </ul>
+
+            <div class="lw-cm-body">
+              <div v-if="shopLoading" class="lw-shop-state">
+                <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                <p>Loading products…</p>
+              </div>
+              <div v-else-if="shopError" class="lw-shop-state lw-shop-state--error">
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                <p>{{ shopError }}</p>
+                <button type="button" @click="loadShopCatalog" class="lw-shop-retry">Retry</button>
+              </div>
+              <template v-else>
+                <div v-if="filteredProducts.length === 0" class="lw-shop-empty">
+                  <i class="fa-solid fa-box-open"></i>
+                  <p>No products found</p>
+                  <button v-if="shopSearch || selectedCategory !== 'all' || sortBy !== 'category'" type="button" class="lw-shop-retry" @click="clearFilters">Clear filters</button>
+                </div>
+
+                <div v-else class="lw-shop-grid lw-shop-grid--groups">
+                  <div
+                    v-for="product in filteredProducts"
+                    :key="product.id"
+                    class="lw-shop-card lw-shop-card--click"
+                    :class="{ 'lw-shop-card--oos': shopStockStatus(product) === 'oos' }"
+                    tabindex="0"
+                    role="button"
+                    @click="openProduct(product)"
+                    @keydown.enter="openProduct(product)"
+                  >
+                    <div class="lw-shop-card-img" :class="{ 'lw-shop-card-img--photo': product.image }">
+                      <span class="lw-shop-stock-pill">
+                        <span class="lw-shop-dot" :class="`lw-shop-dot--${shopStockStatus(product)}`"></span>
+                        {{ shopStockShort(product) }}
+                      </span>
+                      <img v-if="product.image" :src="product.image" :alt="product.name" @error="onShopImgError(product)" />
+                      <div v-else class="lw-shop-card-img-placeholder"><i class="fa-solid fa-cube"></i></div>
+                    </div>
+                    <div class="lw-shop-card-body">
+                      <p class="lw-shop-card-name" :title="product.name">{{ product.name }}</p>
+                      <p v-if="product.variants.length" class="lw-shop-card-sizes">
+                        {{ product.variants.length }} size{{ product.variants.length === 1 ? '' : 's' }} available<template v-if="hasPriceRange(product)"> · price varies</template>
+                      </p>
+                      <p class="lw-shop-card-avail" :class="`lw-shop-card-avail--${shopStockStatus(product)}`">
+                        <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
+                        {{ availableText(product) }}
+                      </p>
+                      <p class="lw-shop-card-price">
+                        <span v-if="priceLabel(product)" class="lw-shop-price-from">{{ priceLabel(product) }}</span>
+                        <span class="lw-shop-price-currency">₱</span>{{ product.price.toFixed(2) }}
+                        <span class="lw-shop-price-unit">{{ priceUnit(product) }}</span>
+                      </p>
+                      <span class="lw-shop-card-cta">
+                        {{ ctaLabel(product) }}
+                        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </transition>
+    </Teleport>
+
     <!-- PRODUCT DETAIL MODAL — wide, two panels: product info left, every size right -->
     <Teleport to="body">
       <transition name="fade">
@@ -684,12 +760,18 @@
 
             <div class="lw-card-body">
 
-              <Transition name="lw-shake">
-                <div v-if="error" class="lw-error" role="alert">
+              <!-- Fixed-height status slot: the modal never changes size when a message appears -->
+              <div class="lw-status-slot">
+                <div v-if="errorDisplay" class="lw-error" role="alert">
                   <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                  <span>{{ error }}</span>
+                  <span class="lw-error-text">{{ errorDisplay }}</span>
+                  <span v-if="lockoutSeconds > 0" class="lw-error-bar" :style="{ width: lockoutPct + '%' }"></span>
                 </div>
-              </Transition>
+                <div v-else class="lw-status-idle">
+                  <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                  <span>Use the email and password issued by your administrator.</span>
+                </div>
+              </div>
 
               <form @submit.prevent="submitLogin" class="lw-form" novalidate>
 
@@ -716,10 +798,12 @@
                       @input="fieldErrors.email = ''"
                     />
                   </div>
+<div class="lw-field-msg">
                   <p v-if="fieldErrors.email" id="lw-email-error" class="lw-field-error">
                     <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                     {{ fieldErrors.email }}
                   </p>
+                  </div>
                 </div>
 
                 <!--
@@ -758,6 +842,7 @@
                       <i :class="showPassword ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" aria-hidden="true"></i>
                     </button>
                   </div>
+<div class="lw-field-msg">
                   <p v-if="fieldErrors.password" id="lw-pass-error" class="lw-field-error">
                     <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                     {{ fieldErrors.password }}
@@ -766,6 +851,7 @@
                     <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
                     Caps Lock is on
                   </p>
+                  </div>
 
                   <button ref="forgotLinkEl" type="button" class="lw-forgot" @click="showForgotHelp = true">Forgot password?</button>
                 </div>
@@ -775,10 +861,15 @@
                   <span>Keep me signed in for 30 days</span>
                 </label>
 
-                <button type="submit" class="lw-btn" :disabled="loading">
+                <button type="submit" class="lw-btn" :disabled="loading || lockoutSeconds > 0">
                   <i v-if="loading" class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                  <i v-else-if="lockoutSeconds > 0" class="fa-solid fa-clock" aria-hidden="true"></i>
                   <i v-else class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>
-                  <span>{{ loading ? 'Signing in…' : 'Sign in' }}</span>
+                  <span>{{
+                    loading ? 'Signing in…'
+                    : lockoutSeconds > 0 ? `Try again in ${formatWait(lockoutSeconds)}`
+                    : 'Sign in'
+                  }}</span>
                 </button>
 
               </form>
@@ -972,9 +1063,11 @@ watch(showForgotHelp, (open) => {
 function onGlobalKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
   if (catOpen.value) { catOpen.value = false; return }
+  if (sortOpen.value) { sortOpen.value = false; return }
   if (showForgotHelp.value) { closeForgot(); return }
   if (showLoginModal.value) { closeLoginModal(); return }
   if (selectedProduct.value) { selectedProduct.value = null; return }
+  if (showCatalog.value) { closeCatalog(); return }
 }
 onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
@@ -1030,8 +1123,72 @@ function focusFirstProblem() {
   }
 }
 
+/* ─── RATE-LIMIT LOCKOUT ─────────────────────────────────────
+ * When the server answers 429 / 423 we show the attempt limit, a live
+ * countdown, and disable the Sign in button until it reaches zero.
+ * ────────────────────────────────────────────────────────── */
+const MAX_LOGIN_ATTEMPTS = 5          // fallback if the server doesn't send its own limit
+const DEFAULT_LOCKOUT_SECONDS = 60    // fallback if the server doesn't send Retry-After
+
+const lockoutSeconds = ref(0)
+const lockoutTotal   = ref(0)
+const attemptLimit   = ref(MAX_LOGIN_ATTEMPTS)
+let lockoutTimer: ReturnType<typeof setInterval> | undefined
+
+function formatWait(s: number): string {
+  if (s < 60) return `${s} second${s === 1 ? '' : 's'}`
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return r ? `${m} min ${r} sec` : `${m} minute${m === 1 ? '' : 's'}`
+}
+
+function parseRetryAfter(res: any): number {
+  const d = res?.data ?? {}
+  const fromBody = Number(d.retry_after ?? d.retryAfter ?? d.seconds ?? d.available_in)
+  if (fromBody > 0) return Math.ceil(fromBody)
+
+  const h = res?.headers?.['retry-after']
+  if (h) {
+    const n = Number(h)
+    if (n > 0) return Math.ceil(n)
+    const t = Date.parse(h)                       // HTTP-date form
+    if (!Number.isNaN(t)) return Math.max(1, Math.ceil((t - Date.now()) / 1000))
+  }
+  return DEFAULT_LOCKOUT_SECONDS
+}
+
+function startLockout(res: any) {
+  const d = res?.data ?? {}
+  attemptLimit.value =
+    Number(d.max_attempts ?? d.maxAttempts ?? res?.headers?.['x-ratelimit-limit']) || MAX_LOGIN_ATTEMPTS
+
+  if (lockoutTimer) clearInterval(lockoutTimer)
+  lockoutSeconds.value = parseRetryAfter(res)
+  lockoutTotal.value = lockoutSeconds.value
+  lockoutTimer = setInterval(() => {
+    lockoutSeconds.value--
+    if (lockoutSeconds.value <= 0) {
+      lockoutSeconds.value = 0
+      if (lockoutTimer) clearInterval(lockoutTimer)
+    }
+  }, 1000)
+}
+onBeforeUnmount(() => { if (lockoutTimer) clearInterval(lockoutTimer) })
+
+const lockoutPct = computed(() =>
+  lockoutTotal.value ? Math.max(0, Math.min(100, (lockoutSeconds.value / lockoutTotal.value) * 100)) : 0
+)
+
+// What the red box shows: the live countdown message while locked, else the normal error.
+const errorDisplay = computed(() =>
+  lockoutSeconds.value > 0
+    ? `You've reached the limit of ${attemptLimit.value} login attempts. Please wait ${formatWait(lockoutSeconds.value)} before trying again.`
+    : error.value
+)
+
 /* ─── SUBMIT ─────────────────────────────── */
 async function submitLogin() {
+  if (lockoutSeconds.value > 0) return
   error.value = ''
   fieldErrors.value = { email: '', password: '' }
 
@@ -1095,8 +1252,12 @@ function applyLoginError(err: any) {
     fieldErrors.value.email = usableMsg || 'No account found with that email.'
     return
   }
-  if (code === 'ACCOUNT_DISABLED' || code === 'ACCOUNT_LOCKED') {
+  if (code === 'ACCOUNT_DISABLED') {
     error.value = usableMsg || 'This account has been disabled. Contact your administrator.'
+    return
+  }
+  if (code === 'ACCOUNT_LOCKED') {
+    startLockout(err.response)
     return
   }
 
@@ -1115,10 +1276,8 @@ function applyLoginError(err: any) {
       error.value = usableMsg || 'Incorrect email or password.'
       break
     case 423:
-      error.value = usableMsg || 'This account is temporarily locked after too many attempts. Try again later.'
-      break
     case 429:
-      error.value = usableMsg || 'Too many attempts. Please wait a moment and try again.'
+      startLockout(err.response)
       break
     default:
       if (status >= 500) {
@@ -1322,6 +1481,31 @@ watch(categoryOptions, (opts) => {
   }
 })
 
+/* Sorting (used by the catalog modal) */
+type SortKey = 'category' | 'name' | 'price-asc' | 'price-desc' | 'stock-desc'
+const sortBy = ref<SortKey>('category')
+const sortChoices: { value: SortKey; name: string }[] = [
+  { value: 'category',   name: 'Category (A–Z)' },
+  { value: 'name',       name: 'Name (A–Z)' },
+  { value: 'price-asc',  name: 'Price: low to high' },
+  { value: 'price-desc', name: 'Price: high to low' },
+  { value: 'stock-desc', name: 'Most in stock' },
+]
+const byName = (a: ShopProduct, b: ShopProduct) =>
+  a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+const oosLast = (a: ShopProduct, b: ShopProduct) => Number(a.stock <= 0) - Number(b.stock <= 0)
+
+function productComparator(key: SortKey) {
+  switch (key) {
+    case 'name':       return (a: ShopProduct, b: ShopProduct) => oosLast(a, b) || byName(a, b)
+    case 'price-asc':  return (a: ShopProduct, b: ShopProduct) => oosLast(a, b) || a.price - b.price || byName(a, b)
+    case 'price-desc': return (a: ShopProduct, b: ShopProduct) => oosLast(a, b) || b.price - a.price || byName(a, b)
+    case 'stock-desc': return (a: ShopProduct, b: ShopProduct) => b.stock - a.stock || byName(a, b)
+    default:           return (a: ShopProduct, b: ShopProduct) =>
+      compareCategoryNames(a.categoryName, b.categoryName) || oosLast(a, b) || byName(a, b)
+  }
+}
+
 // One flat list. Ordered by category (A–Z, "Uncategorized" last), then
 // out-of-stock sinks to the bottom of its category, then name A–Z.
 const filteredProducts = computed(() => {
@@ -1340,16 +1524,13 @@ const filteredProducts = computed(() => {
         p.variants.some(v => v.label.toLowerCase().includes(q))   // also search by size
       )
     )
-    .sort((a, b) =>
-      compareCategoryNames(a.categoryName, b.categoryName) ||
-      Number(a.stock <= 0) - Number(b.stock <= 0) ||
-      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
-    )
+    .sort(productComparator(sortBy.value))
 })
 
 function clearFilters() {
   shopSearch.value = ''
   selectedCategory.value = 'all'
+  sortBy.value = 'category'
 }
 
 /* ─── NAV: smooth scroll + back-to-top ───────────────────── */
@@ -1406,6 +1587,7 @@ function scrollActiveIntoView() {
 }
 function openCat() {
   catActive.value = Math.max(0, categoryChoices.value.findIndex(c => c.value === selectedCategory.value))
+  sortOpen.value = false
   catOpen.value = true
   nextTick(scrollActiveIntoView)
 }
@@ -1442,6 +1624,75 @@ function onCatOutsideClick(e: MouseEvent) {
 }
 onMounted(() => window.addEventListener('click', onCatOutsideClick))
 onBeforeUnmount(() => window.removeEventListener('click', onCatOutsideClick))
+
+/* ─── SORT DROPDOWN (same keyboard behaviour as the category one) ─── */
+const sortOpen   = ref(false)
+const sortActive = ref(0)
+const sortWrap   = ref<HTMLElement | null>(null)
+const sortListEl = ref<HTMLElement | null>(null)
+
+const selectedSortLabel = computed(() =>
+  sortChoices.find(c => c.value === sortBy.value)?.name ?? ''
+)
+function scrollSortActiveIntoView() {
+  sortListEl.value?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
+}
+function openSort() {
+  catOpen.value = false
+  sortActive.value = Math.max(0, sortChoices.findIndex(c => c.value === sortBy.value))
+  sortOpen.value = true
+  nextTick(scrollSortActiveIntoView)
+}
+function closeSort() { sortOpen.value = false }
+function toggleSort() { sortOpen.value ? closeSort() : openSort() }
+function pickSort(value: SortKey) {
+  sortBy.value = value
+  closeSort()
+}
+function onSortKeydown(e: KeyboardEvent) {
+  const last = sortChoices.length - 1
+  if (!sortOpen.value) {
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); openSort() }
+    return
+  }
+  switch (e.key) {
+    case 'ArrowDown': e.preventDefault(); sortActive.value = sortActive.value >= last ? 0 : sortActive.value + 1; nextTick(scrollSortActiveIntoView); break
+    case 'ArrowUp':   e.preventDefault(); sortActive.value = sortActive.value <= 0 ? last : sortActive.value - 1; nextTick(scrollSortActiveIntoView); break
+    case 'Home':      e.preventDefault(); sortActive.value = 0; nextTick(scrollSortActiveIntoView); break
+    case 'End':       e.preventDefault(); sortActive.value = last; nextTick(scrollSortActiveIntoView); break
+    case 'Enter':
+    case ' ': {
+      e.preventDefault()
+      const choice = sortChoices[sortActive.value]
+      if (choice) pickSort(choice.value)
+      break
+    }
+    case 'Escape':    e.preventDefault(); e.stopPropagation(); closeSort(); break
+    case 'Tab':       closeSort(); break
+  }
+}
+function onSortOutsideClick(e: MouseEvent) {
+  if (sortOpen.value && sortWrap.value && !sortWrap.value.contains(e.target as Node)) closeSort()
+}
+onMounted(() => window.addEventListener('click', onSortOutsideClick))
+onBeforeUnmount(() => window.removeEventListener('click', onSortOutsideClick))
+
+/* ─── CATALOG MODAL ("View all products") ────────────────── */
+const showCatalog     = ref(false)
+const catalogSearchEl = ref<HTMLInputElement | null>(null)
+
+function openCatalog() {
+  showCatalog.value = true
+  // Focus the search box on desktop only (on phones it would pop the keyboard open).
+  nextTick(() => {
+    if (window.matchMedia?.('(hover: hover)').matches) catalogSearchEl.value?.focus()
+  })
+}
+function closeCatalog() {
+  showCatalog.value = false
+  catOpen.value = false
+  sortOpen.value = false
+}
 
 /* ─── BEST SELLERS ───────────────────────────────────────────
  * Preferred source: GET /api/public/best-sellers (ranked by quantity sold
@@ -1528,6 +1779,8 @@ const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${SHOP
   --lw-card-foot-bg:     #F8FAFC;
 
   --lw-border-soft: #E8EDF3;
+  --lw-feat-border:   #E2E8F0;
+  --lw-feat-border-h: #F0B589;
 
   --lw-text-primary:   #0F172A;
   --lw-text-strong:    #0F172A;
@@ -1560,6 +1813,8 @@ html[data-theme="dark"] {
   --lw-card-foot-bg:     #1E293B;
 
   --lw-border-soft: #334155;
+  --lw-feat-border:   #334155;
+  --lw-feat-border-h: #47566B;
 
   --lw-text-primary:   #F1F5F9;
   --lw-text-strong:    #F8FAFC;
@@ -2434,7 +2689,7 @@ html[data-theme="dark"] .lw-trust-icon { background: linear-gradient(145deg, rgb
   content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
   background: linear-gradient(90deg, var(--lw-accent-dark) 0%, var(--lw-accent-light) 50%, var(--lw-accent-dark) 100%);
 }
-.lw-login-card { max-height: calc(100vh - 40px); overflow-y: auto; }
+.lw-login-card { overflow: hidden; }   /* fixed size, no scrollbar */
 .lw-login-modal-close {
   position: absolute; top: 12px; right: 12px; z-index: 2;
   width: 30px; height: 30px; border: none; border-radius: 8px;
@@ -2472,6 +2727,7 @@ html[data-theme="dark"] .lw-trust-icon { background: linear-gradient(145deg, rgb
   transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
 }
 .lw-error i { margin-top: 2px; flex-shrink: 0; }
+.lw-error-hint { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 500; opacity: 0.85; }
 .lw-shake-enter-active { animation: lw-shake 0.36s ease; }
 @keyframes lw-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 .lw-field-error { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; color: var(--lw-error-text); margin-top: 4px; padding-left: 1px; }
@@ -2535,6 +2791,7 @@ html[data-theme="dark"] .lw-caps-hint { color: #FDBA74; }
 .lw-btn:hover:not(:disabled)::after { left: 130%; }
 .lw-btn:active:not(:disabled) { transform: translateY(0); }
 .lw-btn:disabled { opacity: 0.6; cursor: progress; }
+.lw-btn:disabled { cursor: not-allowed; }
 .lw-btn:focus-visible { outline: 3px solid rgba(240, 112, 32, 0.4); outline-offset: 2px; }
 .lw-card-foot {
   padding: 13px 28px 15px; background: var(--lw-card-foot-bg); border-top: 1px solid var(--lw-card-head-border);
@@ -3110,7 +3367,6 @@ html[data-theme="dark"] .lw-pm-lowhint { color: #FDBA74; }
 
   /* Login modal */
   .lw-modal-backdrop { padding: 12px; }
-  .lw-login-card { max-height: calc(100dvh - 24px); }
 }
 
 /* ─── 6. PRODUCT MODAL → BOTTOM SHEET (≤ 720px) ─ */
@@ -3335,5 +3591,139 @@ html[data-theme="dark"] .lw-pm-row--oos .lw-pm-status { color: #FB7185; }
   .lw-dd-trigger { height: 42px; font-size: 12.5px; }
   .lw-clear-btn { height: 42px; font-size: 12px; }
   .lw-dd-opt { font-size: 12.5px; }
+}
+
+/* ─── LOGIN MODAL: fixed layout (no size jumps) ─ */
+.lw-status-slot { height: 68px; margin-bottom: 14px; display: flex; }
+.lw-status-slot .lw-error,
+.lw-status-slot .lw-status-idle { flex: 1; height: 100%; margin: 0; }
+.lw-status-slot .lw-error {
+  position: relative; overflow: hidden; align-items: center;
+  animation: lw-shake 0.36s ease;
+}
+.lw-status-slot .lw-error i { margin-top: 0; }
+.lw-error-text {
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.lw-error-bar {
+  position: absolute; left: 0; bottom: 0; height: 2px;
+  background: var(--lw-error-text); opacity: 0.55;
+  transition: width 1s linear;
+}
+.lw-status-idle {
+  display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  border: 1px dashed var(--lw-border-soft); border-radius: 10px;
+  background: var(--lw-input-bg);
+  font-size: 12px; line-height: 1.45; color: var(--lw-text-faint);
+}
+.lw-status-idle i { color: var(--lw-accent); font-size: 13px; flex-shrink: 0; }
+.lw-field-msg { min-height: 16px; display: flex; align-items: center; margin-top: -2px; }
+.lw-field-msg .lw-field-error,
+.lw-field-msg .lw-caps-hint { margin-top: 0; }
+@media (max-width: 380px) { .lw-status-slot { height: 78px; } }
+
+/* Short screens: tighten the login card instead of scrolling it */
+@media (max-height: 700px) {
+  .lw-card-head { padding-top: 20px; }
+  .lw-card-logo-img { width: 42px; height: 42px; margin-bottom: 8px; }
+  .lw-card-body { padding-top: 14px; padding-bottom: 16px; }
+  .lw-status-slot { height: 60px; margin-bottom: 10px; }
+  .lw-form { gap: 10px; }
+  .lw-inp { height: 40px; }
+  .lw-btn { height: 42px; }
+  .lw-card-foot { padding-top: 10px; padding-bottom: 11px; }
+}
+@media (max-height: 600px) {
+  .lw-card-logo-img, .lw-card-title-sub { display: none; }
+  .lw-card-head { padding-top: 16px; }
+  .lw-status-slot { height: 52px; }
+}
+
+/* ─── "VIEW ALL PRODUCTS" BUTTON ─ */
+.lw-sec-head--row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; }
+.lw-sec-head-text { min-width: 0; flex: 1 1 320px; }
+.lw-viewall {
+  display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0;
+  height: 38px; padding: 0 9px 0 16px;
+  border: 1.5px solid rgba(240, 112, 32, 0.45); border-radius: 10px;
+  background: rgba(240, 112, 32, 0.08); color: var(--lw-accent);
+  font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.13s;
+}
+.lw-viewall-count {
+  min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--lw-accent); color: #fff; font-size: 10.5px; font-weight: 800;
+  transition: background-color 0.15s, color 0.15s;
+}
+.lw-viewall i { font-size: 10px; transition: transform 0.18s; }
+.lw-viewall:hover { background: var(--lw-accent); border-color: var(--lw-accent); color: #fff; transform: translateY(-1px); }
+.lw-viewall:hover .lw-viewall-count { background: #fff; color: var(--lw-accent); }
+.lw-viewall:hover i { transform: translateX(3px); }
+.lw-viewall:focus-visible { outline: 3px solid rgba(240, 112, 32, 0.4); outline-offset: 2px; }
+
+/* ─── CATALOG MODAL ─ */
+.lw-modal-backdrop--catalog { z-index: 190; }   /* the product modal (200) opens on top of it */
+.lw-modal.lw-catalog-modal {
+  position: relative; display: flex; flex-direction: column;
+  width: 100%; max-width: 1080px;
+  height: min(760px, calc(100vh - 32px));
+  height: min(760px, calc(100dvh - 32px));
+  padding: 0; text-align: left; overflow: hidden; border-radius: 20px;
+}
+.lw-modal.lw-catalog-modal::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 3;
+  background: linear-gradient(90deg, var(--lw-accent-dark) 0%, var(--lw-accent-light) 50%, var(--lw-accent-dark) 100%);
+}
+.lw-cm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 24px 12px; flex-shrink: 0; }
+.lw-cm-title {
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  font-size: 20px; font-weight: 700; color: var(--lw-text-primary); letter-spacing: -0.02em; line-height: 1.2;
+}
+.lw-cm-sub { font-size: 12px; color: var(--lw-text-secondary); margin-top: 3px; }
+.lw-cm-head .lw-cm-close {
+  position: static; flex-shrink: 0; width: 32px; height: 32px; border-radius: 10px;
+  border: 1px solid var(--lw-border-soft); background: var(--lw-input-bg); font-size: 13px;
+}
+.lw-cm-bar {
+  position: relative; z-index: 5; flex-shrink: 0;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  padding: 0 24px 10px;
+}
+.lw-cm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.lw-cm-toolbar .lw-dd-trigger { min-width: 200px; }
+.lw-legend.lw-legend--catalog {
+  flex-shrink: 0; margin: 0; padding: 8px 24px 10px;
+  border-bottom: 1px solid var(--lw-border-soft);
+}
+.lw-cm-body {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 22px;
+  scrollbar-width: thin; scrollbar-color: var(--lw-input-border-h) transparent;
+}
+.lw-cm-body::-webkit-scrollbar { width: 8px; }
+.lw-cm-body::-webkit-scrollbar-thumb { background: var(--lw-input-border-h); border-radius: 6px; }
+.lw-cm-body .lw-shop-grid.lw-shop-grid--groups { margin-bottom: 0; }
+
+@media (max-width: 720px) {
+  .lw-modal-backdrop--catalog { align-items: flex-end; padding: 0; }
+  .lw-modal.lw-catalog-modal {
+    max-width: none; height: 94dvh; border-radius: 20px 20px 0 0;
+  }
+  .lw-cm-head { padding: 18px 16px 10px; }
+  .lw-cm-bar { padding: 0 16px 8px; }
+  .lw-legend.lw-legend--catalog { padding: 6px 16px 8px; gap: 4px 12px; font-size: 10px; }
+  .lw-cm-body { padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) {
+  .lw-viewall { width: 100%; justify-content: center; height: 42px; }
+  .lw-cm-toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .lw-cm-toolbar .lw-shop-search { grid-column: 1 / -1; width: 100%; max-width: none; flex: none; }
+  .lw-cm-toolbar .lw-dd { grid-column: auto; min-width: 0; width: 100%; }
+  .lw-cm-toolbar .lw-dd-trigger { min-width: 0; width: 100%; height: 42px; }
+  .lw-cm-toolbar .lw-clear-btn { grid-column: 1 / -1; height: 42px; }
+}
+@media (max-height: 520px) {
+  .lw-modal.lw-catalog-modal { height: calc(100dvh - 12px); }
 }
 </style>

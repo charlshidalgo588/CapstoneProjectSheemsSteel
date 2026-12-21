@@ -85,7 +85,8 @@
                       v-model="form.Barcode"
                       type="text"
                       class="form-input barcode-input"
-                      placeholder="Scan or type manually"
+                      placeholder="Scan, type, or generate"
+                      @input="autoBarcode = false"
                     />
                     <button
                       type="button"
@@ -103,6 +104,37 @@
                   <p v-else-if="barcodeDuplicate" class="form-hint form-hint--error">
                     <i class="fa-solid fa-triangle-exclamation"></i> This barcode is already in use by another product.
                   </p>
+
+                  <!-- No barcode on the item? Create one from the SKU. -->
+                  <div v-if="!form.Barcode" class="barcode-gen-row">
+                    <button type="button" class="gen-btn" :disabled="generatingBarcode" @click="generateBarcodeFromSku">
+                      <i class="fa-solid" :class="generatingBarcode ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'"></i>
+                      Generate from SKU
+                    </button>
+                    <span class="form-hint">No barcode on the item? Use its SKU as a printable barcode / QR.</span>
+                  </div>
+
+                  <!-- Printable label preview (Code 128 barcode or QR) -->
+                  <div v-if="form.Barcode && labelImg" class="label-preview">
+                    <div class="label-preview-head">
+                      <div class="label-seg" role="tablist" aria-label="Label type">
+                        <button type="button" role="tab" class="label-seg-btn" :class="{ 'label-seg-btn--active': labelFormat === 'barcode' }" :aria-selected="labelFormat === 'barcode'" @click="labelFormat = 'barcode'">
+                          <i class="fa-solid fa-barcode"></i> Barcode
+                        </button>
+                        <button type="button" role="tab" class="label-seg-btn" :class="{ 'label-seg-btn--active': labelFormat === 'qr' }" :aria-selected="labelFormat === 'qr'" @click="labelFormat = 'qr'">
+                          <i class="fa-solid fa-qrcode"></i> QR
+                        </button>
+                      </div>
+                      <span v-if="autoBarcode" class="label-badge"><i class="fa-solid fa-wand-magic-sparkles"></i> From SKU</span>
+                    </div>
+                    <div class="label-img-wrap">
+                      <img :src="labelImg" :class="labelFormat === 'qr' ? 'label-img label-img--qr' : 'label-img'" :alt="`${labelFormat === 'qr' ? 'QR code' : 'Barcode'} for ${form.Barcode}`" />
+                    </div>
+                    <div class="label-actions">
+                      <button type="button" class="mini-btn" @click="printLabel"><i class="fa-solid fa-print"></i> Print label</button>
+                      <button type="button" class="mini-btn" @click="downloadLabel"><i class="fa-solid fa-download"></i> Download PNG</button>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="form-field">
@@ -621,6 +653,9 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 // Camera barcode scanning — same library/pipeline already used in POS.vue.
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
+// Label generation (run: npm i jsbarcode qrcode)
+import JsBarcode from 'jsbarcode'
+import QRCode from 'qrcode'
 
 const router = useRouter()
 
@@ -811,6 +846,99 @@ const initialFormSnapshot = ref('')
 const dirty = computed(() => initialFormSnapshot.value !== '' && formSnapshot() !== initialFormSnapshot.value)
 
 /* ────────────────────────────────────────────────────────────
+   BARCODE FROM SKU
+   For products that have no barcode on them: one click copies the
+   SKU into the Barcode field, and a printable label is rendered
+   (Code 128 barcode or QR — both scan back as the exact same text).
+   `autoBarcode` is true while the barcode is the generated SKU, so
+   it stays in sync if the product name (and therefore SKU) changes.
+   Typing in the field or scanning a real barcode turns it off.
+──────────────────────────────────────────────────────────── */
+const autoBarcode       = ref(false)
+const generatingBarcode = ref(false)
+const labelFormat       = ref('barcode') // 'barcode' | 'qr'
+const labelImg          = ref('')        // data URL of the rendered label
+let labelRequestId = 0
+
+async function generateBarcodeFromSku() {
+  if (generatingBarcode.value) return
+  generatingBarcode.value = true
+  try {
+    // SKU is created on blur of the name field — create it now if it isn't there yet.
+    if (!form.value.SKU) await generateSku()
+    if (!form.value.SKU) {
+      flashError('Enter the product name first so a SKU can be created.')
+      return
+    }
+    autoBarcode.value = true
+    form.value.Barcode = form.value.SKU
+  } finally {
+    generatingBarcode.value = false
+  }
+}
+
+async function buildLabelDataUrl(code, format) {
+  if (format === 'qr') {
+    return QRCode.toDataURL(code, { margin: 2, width: 320, errorCorrectionLevel: 'M' })
+  }
+  const canvas = document.createElement('canvas')
+  JsBarcode(canvas, code, {
+    format: 'CODE128', displayValue: true, fontSize: 16,
+    height: 70, width: 2, margin: 14,
+    background: '#ffffff', lineColor: '#000000',
+  })
+  return canvas.toDataURL('image/png')
+}
+
+async function renderLabel() {
+  const code = String(form.value.Barcode || '').trim()
+  const id = ++labelRequestId
+  if (!code) { labelImg.value = ''; return }
+  try {
+    const url = await buildLabelDataUrl(code, labelFormat.value)
+    if (id === labelRequestId) labelImg.value = url
+  } catch (e) {
+    // e.g. characters Code 128 can't encode — just hide the preview
+    console.error('renderLabel error:', e)
+    if (id === labelRequestId) labelImg.value = ''
+  }
+}
+
+const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+function printLabel() {
+  if (!labelImg.value) return
+  const w = window.open('', '_blank', 'width=420,height=520')
+  if (!w) { flashError('Pop-up blocked. Allow pop-ups for this site to print the label.'); return }
+  const name = escapeHtml(form.value.ProductName)
+  const code = escapeHtml(form.value.Barcode)
+  w.document.write(
+    `<!doctype html><html><head><meta charset="utf-8"><title>Label ${code}</title>` +
+    `<style>body{margin:0;font-family:Arial,sans-serif;display:flex;justify-content:center;padding:24px}` +
+    `.label{text-align:center;border:1px dashed #999;padding:14px 18px}` +
+    `.name{font-size:14px;font-weight:700;margin-bottom:6px;max-width:300px}` +
+    `img{max-width:300px;display:block;margin:0 auto}` +
+    `@media print{.label{border:none}}</style></head><body>` +
+    `<div class="label"><div class="name">${name}</div><img src="${labelImg.value}" alt="${code}" /></div>` +
+    `<script>window.onload=function(){window.focus();window.print();}<\/script></body></html>`
+  )
+  w.document.close()
+}
+
+function downloadLabel() {
+  if (!labelImg.value) return
+  const safe = String(form.value.Barcode).replace(/[^\w.-]+/g, '_')
+  const a = document.createElement('a')
+  a.href = labelImg.value
+  a.download = `${safe}-${labelFormat.value}.png`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+watch([() => form.value.Barcode, labelFormat], renderLabel)
+
+/* ────────────────────────────────────────────────────────────
    SKU AUTO-GENERATION — fires once, on blur (when the person
    leaves the Product Name field), instead of on every keystroke
    or after every typing pause. This avoids firing an API call
@@ -825,6 +953,7 @@ async function generateSku() {
   const name = form.value.ProductName
   if (!name || name.length < 2) {
     form.value.SKU = ''
+    if (autoBarcode.value) form.value.Barcode = ''
     return
   }
   const requestId = ++skuRequestId
@@ -834,6 +963,8 @@ async function generateSku() {
     // otherwise a slower earlier response could overwrite a newer one.
     if (requestId === skuRequestId) {
       form.value.SKU = res.data.sku
+      // Keep a generated barcode in sync with the SKU.
+      if (autoBarcode.value) form.value.Barcode = res.data.sku
     }
   } catch (e) {
     console.error('generateSku error:', e)
@@ -1185,6 +1316,7 @@ function handleScannedCode(rawCode) {
   const code = rawCode.trim()
   if (!code) return
 
+  autoBarcode.value = false // a scanned code is a real barcode, not the SKU copy
   form.value.Barcode = code
   checkBarcodeDuplicate(code)
   showFeedback('success', `Captured: ${code}`, 1500)
@@ -1333,15 +1465,16 @@ async function saveProduct() {
   --p-ring:           var(--c-accent-ring);
   --radius: 16px;
 
-  /* ── SPACE TUNING (identical to Home and the Categories pages, on EVERY screen size) ──
+  /* ── SPACE TUNING (identical on the Product List-style pages: Add, Edit, Details) ──
      The app shell (Layout.vue) pads the scrolling area. --bleed-x / --bleed-y
      reclaim part of that padding on the left, right and top, and --pad-x is this
      page's own inner side padding. Each breakpoint at the bottom of this file
      sets its own values.
-     Raise a bleed value to push content closer to the edge; lower it (or set
-     0px) if content ever touches the sidebar, top bar or screen edge. */
+     Top spacing = page padding-top (16px) minus --bleed-y (22px) = the page is
+     pulled up only ~6px, so the "INVENTORY / …" title is fully visible.
+     Raise --bleed-y to move the page up, lower it to move the page down. */
   --bleed-x: 30px;
-  --bleed-y: 26px;
+  --bleed-y: 22px;
   --pad-x: 24px;
   --p-gap: 14px;
 
@@ -1559,6 +1692,52 @@ html[data-theme="dark"] .form-card-icon--rose   { background: rgba(244,63,94,.18
   transition: background-color .15s, color .15s;
 }
 .barcode-scan-btn:hover { background: var(--p-accent); color: #fff; }
+
+/* GENERATE BARCODE FROM SKU */
+.barcode-gen-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gen-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; cursor: pointer;
+  font-family: inherit; font-size: 12px; font-weight: 700;
+  color: var(--p-accent); background: var(--p-accent-soft);
+  border: 1.5px solid var(--p-accent-border); border-radius: 9px;
+  touch-action: manipulation;
+  transition: background-color .15s, color .15s, border-color .15s, transform .15s;
+}
+.gen-btn:hover:not(:disabled) { background: var(--p-accent); border-color: var(--p-accent); color: #fff; }
+.gen-btn:active:not(:disabled) { transform: scale(.98); }
+.gen-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--p-ring); }
+.gen-btn:disabled { opacity: .6; cursor: not-allowed; }
+.gen-btn i { font-size: 11px; }
+
+/* LABEL PREVIEW (barcode / QR) */
+.label-preview {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border-radius: 12px;
+  background: var(--p-surface-sunken); border: 1px solid var(--p-border);
+}
+.label-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.label-seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; background: var(--p-surface); border: 1px solid var(--p-border-strong); }
+.label-seg-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; cursor: pointer;
+  border: none; border-radius: 7px; background: transparent; color: var(--p-text-muted);
+  font-family: inherit; font-size: 11.5px; font-weight: 700;
+  transition: background-color .15s, color .15s;
+}
+.label-seg-btn:hover { color: var(--p-accent); }
+.label-seg-btn--active, .label-seg-btn--active:hover { background: var(--p-accent); color: #fff; }
+.label-seg-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--p-ring); }
+.label-badge {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; background: var(--p-accent-soft); color: var(--p-accent);
+}
+/* Always white behind the code so it stays scannable in dark mode */
+.label-img-wrap {
+  display: flex; justify-content: center; padding: 8px; border-radius: 10px;
+  background: #fff; border: 1px solid var(--p-border);
+}
+.label-img { display: block; max-width: 100%; height: auto; max-height: 120px; }
+.label-img--qr { max-height: 170px; }
+.label-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* TEXTAREA */
 .form-textarea {
@@ -1971,7 +2150,7 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
 .modal-fade-enter-from, .modal-fade-leave-to { opacity: 0; transform: scale(.97) translateY(8px); }
 
 /* ══════════════════════════════════════════════════════
-   RESPONSIVE (same breakpoints and values as Home and the Categories pages)
+   RESPONSIVE (same breakpoints and values on Add, Edit and Details)
 ══════════════════════════════════════════════════════ */
 
 /* Large screens: more breathing room */
@@ -1981,7 +2160,7 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
 
 /* Tablets and below */
 @media (max-width: 1000px) {
-  .prod-page { --bleed-x: 22px; --bleed-y: 20px; }
+  .prod-page { --bleed-x: 22px; --bleed-y: 16px; }
 }
 
 @media (max-width: 1359px) and (min-width: 801px) {
@@ -2007,6 +2186,9 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
   /* 16px text stops iOS zooming into a field; taller fields are easier to tap */
   .form-input, .form-select, .form-textarea, .barcode-hidden-input { font-size: 16px; }
   .form-input, .form-select { height: 44px; }
+  .gen-btn { height: 38px; }
+  .label-seg-btn { height: 30px; }
+  .label-actions .mini-btn { height: 34px; }
 
   .save-bar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 10px; border-radius: 14px; }
   .save-bar-status { display: none; }
@@ -2020,7 +2202,7 @@ html[data-theme="dark"] .margin-hint--loss { color: #F87171; }
 
 /* Phones: spacing tokens */
 @media (max-width: 600px) {
-  .prod-page { --bleed-x: 16px; --bleed-y: 16px; --pad-x: 12px; }
+  .prod-page { --bleed-x: 16px; --bleed-y: 12px; --pad-x: 12px; }
   .form-card { border-radius: 14px; }
 }
 
